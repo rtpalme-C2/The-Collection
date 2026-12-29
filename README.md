@@ -20,3 +20,26 @@ node tests/trades.cjs
 Inventory and its GitHub revision are read together. Saves use that revision; a newer remote change blocks a stale save and keeps local edits. Unsaved local changes retain their baseline across reloads. Invalid remote data and unsupported newer versions are read-only. Valid empty inventories remain empty.
 
 If a conflict appears, download a backup of local edits before resetting or reloading data. Reconcile those edits against the current remote inventory. The app does not merge conflicts automatically.
+
+
+## Physical inventory
+Open the Inventory tab to start a dated count, pause/resume, or review finished sessions.
+Locations are numbered top to bottom facing the cabinets: L1–L5, C1–C3,
+R1–R5, LS1–LS2 (left wall), RS1–RS2 (right wall). Multiple bags can share a location.
+Elsewhere requires a description.
+
+Verify here records a physical check, date, and location. Save location only moves
+a bag without changing verification history. Not found is a session result, not
+a sale or removal. Finish inventory retains unchecked and missing bags in history.
+Owned and listed items are included; wishlist, sold, returned, and traded items are excluded.
+Use Bag not in app for discoveries; matching records are shown and duplicate entries
+require explicit confirmation that it is a separate bag. Purchase details can be completed later.
+
+Data envelope version 2 adds inventory.sessions alongside items. Session rosters and
+check snapshots retain historical identity, dates, locations, and notes. Current location
+and lastInventoried live on each item. Historical item references prevent deletion.
+Unknown top-level metadata is retained. Existing SHA conflict protection applies to the
+entire envelope. Version 1 clients treat version 2 as read-only; refresh before editing.
+Back up the private inventory before upgrading it.
+
+Validation: node tests/sync.cjs; node tests/trades.cjs; node tests/inventory.cjs.

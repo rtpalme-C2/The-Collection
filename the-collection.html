@@ -733,6 +733,29 @@ body.view-mode .ubar-wrap,body.view-mode .chips,body.view-mode .results-note{dis
 }
 .btn-sync.primary { background: var(--brass); border-color: var(--brass); color: var(--np-deep); }
 </style>
+<style>
+/* Physical inventory */
+[hidden]{display:none!important}
+.inventory-module .ubtn,#inventory-discovery .ubtn{font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:10px 16px;border-radius:22px;border:1.5px solid var(--np-thread);background:#fff;color:var(--ink);cursor:pointer}
+.inventory-module .ubtn.add,#inventory-discovery .ubtn.add{background:var(--np-main);border-color:var(--np-main);color:#fff;font-weight:600}
+.inventory-module{max-width:1440px;margin:24px auto 60px;padding:0 32px;color:var(--text)}
+.inventory-module h2{font-size:1.55rem;margin:0 0 8px}.inventory-module p{font-size:.85rem;line-height:1.55}
+.inventory-heading{display:flex;gap:20px;justify-content:space-between;align-items:center;margin-bottom:20px}
+.inventory-session,.inventory-row{background:#fff;border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px}
+.inventory-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.inventory-controls label{display:flex;flex-direction:column;gap:6px;font-size:.75rem;flex:1;min-width:150px}
+.inventory-controls input,.inventory-controls select{font:inherit;padding:10px 12px;border:1px solid var(--border);border-radius:8px;background:white;color:inherit;width:100%;box-sizing:border-box}
+.inventory-controls button{min-height:40px}.inventory-module progress{width:100%;height:12px;accent-color:#705363}
+.inventory-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.inventory-row{margin:0;min-width:0}
+.inventory-identity{display:flex;gap:16px;align-items:center;margin-bottom:16px}.inventory-identity img,.inventory-placeholder{width:130px;height:90px;object-fit:contain;background:#efefef;border-radius:8px}
+.inventory-placeholder{display:grid;place-items:center;font-size:.7rem;color:#777}.inventory-identity h3{margin:0;font-size:1rem}.inventory-identity p{margin:5px 0}
+.inventory-badge{font-weight:600;color:#705363}.inventory-row>.inventory-controls{margin-top:12px}
+.inventory-notice{padding:12px;background:#fff3dc;border-radius:8px}
+#inventory-discovery{width:min(580px,calc(100vw - 40px));box-sizing:border-box;border:1px solid #ddd;border-radius:16px;padding:24px;color:#303639}
+#inventory-discovery::backdrop{background:rgba(0,0,0,.4)}#inventory-discovery h2{margin-top:0}
+#inventory-discovery .inventory-controls{margin:14px 0}#discovery-matches{font-size:.8rem;line-height:1.5}
+button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:760px){.inventory-module{padding:0 16px}.inventory-heading{align-items:start;flex-direction:column}.inventory-rows{grid-template-columns:1fr}.inventory-controls label{min-width:130px}}
+</style>
 </head>
 <body>
 <div id="view-banner" style="display:none" class="view-banner"><div class="view-banner-text"><strong>The Collection</strong> &nbsp;&middot;&nbsp; Authenticated &middot; Curated &middot; Provenance</div><div class="view-banner-contact">Robert Palme &nbsp;&middot;&nbsp; <a href="mailto:robert_palme@me.com">robert_palme@me.com</a> &nbsp;&middot;&nbsp; WhatsApp +1 562 852 4798</div></div>
@@ -814,6 +837,20 @@ body.view-mode .ubar-wrap,body.view-mode .chips,body.view-mode .results-note{dis
     <!-- populated by JS -->
   </div>
 </div>
+
+
+<section id="inventory-module" class="inventory-module" aria-label="Physical inventory" hidden></section>
+<dialog id="inventory-discovery">
+<form id="inventory-discovery-form" onsubmit="inventorySaveDiscovery(event)">
+<h2>Bag not in the app</h2><p>Capture what you can identify now. You can add photos and purchase details later.</p>
+<div class="inventory-controls"><label>Name / description<input id="discovery-name" required maxlength="200" oninput="inventoryDiscoveryMatches()" placeholder="e.g. Coach blue tote"></label></div>
+<p id="discovery-matches" aria-live="polite"></p>
+<div class="inventory-controls"><label>Brand<input id="discovery-brand" maxlength="100"></label><label>Color<input id="discovery-color" maxlength="100"></label></div>
+<div class="inventory-controls"><label>Found at<select id="discovery-location" required></select></label><label>Elsewhere detail<input id="discovery-detail" maxlength="200"></label></div>
+<div class="inventory-controls"><label>Notes<input id="discovery-note" maxlength="2000" placeholder="Anything to identify this bag"></label></div>
+<label style="font-size:.8rem"><input type="checkbox" id="discovery-separate"> This is a separate bag even if its name, brand and color match another record.</label>
+<div class="inventory-controls"><button class="ubtn" type="button" onclick="document.getElementById('inventory-discovery').close()">Cancel</button><button class="ubtn add" type="submit">Add found bag</button></div>
+</form></dialog>
 
 <!-- ── ADD / EDIT MODAL ── -->
 <div class="modal-overlay" id="modal-overlay">
@@ -1141,7 +1178,7 @@ const LS_DATA_KEY = 'tc-v1';
 //   • "no data" means only: file empty, or its items array is empty
 // Migrate a changed field with a per-record, idempotent migration in migrateItems().
 // Do NOT bump DATA_VERSION to migrate a field; keep old keys for one release.
-const DATA_VERSION = 1;
+const DATA_VERSION = 2;
 
 let lastKnownCount = 0;  // item count last read from, or saved to, GitHub (used by the save guard)
 let saveTimer   = null;
@@ -1280,6 +1317,7 @@ function decodeRemoteFile(file) {
     }
     ids.add(item.id);
   }
+  if (parsed.inventory !== undefined && parsed._version <= DATA_VERSION) validateInventoryState(parsed.inventory);
   return parsed;
 }
 function syncConflict() {
@@ -1322,7 +1360,7 @@ async function syncFromGitHub() {
       remoteReady = false; dataLocked = true;
       // Preserve unsaved local work, even if the future file has zero records.
       if (!localDirty && revisionAtRead === editRevision) {
-        items = parsed.items; lastKnownCount = items.length; render();
+        items = parsed.items; inventoryLoadEnvelope(parsed); lastKnownCount = items.length; render();
       }
       lockedNotice('data file is from a newer app version');
       return;
@@ -1334,11 +1372,12 @@ async function syncFromGitHub() {
       return;
     }
     items = parsed.items; // A valid empty inventory stays empty.
+    inventoryLoadEnvelope(parsed);
     loadedSHA = file.sha;
     setSHA(loadedSHA);
     remoteReady = true; dataLocked = false;
     lastKnownCount = items.length;
-    const migrated = migrateItems();
+    const migrated = migrateItems() || parsed._version < DATA_VERSION;
     saveLocal();
     render();
     setSyncStatus('connected', 'Synced from GitHub · ' + new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
@@ -1366,7 +1405,7 @@ async function saveToGitHub() {
     return;
   }
   const revisionAtSave = editRevision;
-  const payload = JSON.stringify({ _version: DATA_VERSION, items }, null, 2);
+  const payload = JSON.stringify(inventoryEnvelope(), null, 2);
   const savedCount = items.length;
   setSyncStatus('saving', 'Saving to GitHub…');
   pendingSave = true;
@@ -1410,7 +1449,7 @@ async function saveToGitHub() {
 function persist() {
   if (dataLocked) return;
   try { localStorage.setItem(LS_DATA_KEY, JSON.stringify({
-    _version: DATA_VERSION, items, _syncSHA: loadedSHA, _dirty: localDirty
+    ...inventoryEnvelope(), _syncSHA: loadedSHA, _dirty: localDirty
   })); } catch(e) {}
 }
 
@@ -1427,7 +1466,7 @@ function scheduleSave() {
 
 function downloadBackup() {
   const name = 'the-collection-backup-' + localISO(new Date()) + '.json';
-  const blob = new Blob([JSON.stringify({ _version: DATA_VERSION, items: items }, null, 2)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify(inventoryEnvelope(), null, 2)], { type: 'application/json' });
   try {
     const file = new File([blob], name, { type: 'application/json' });
     // The home-screen app can't save a plain download, so it uses the share sheet (same as the PDF).
@@ -1466,13 +1505,15 @@ function loadLocal(){
     if(raw){
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.items)) {
+        if (parsed.inventory !== undefined && Number(parsed._version) <= DATA_VERSION) validateInventoryState(parsed.inventory);
         items = parsed.items;
+        inventoryLoadEnvelope(parsed);
         loadedSHA = typeof parsed._syncSHA === 'string' ? parsed._syncSHA : null;
         localDirty = parsed._dirty === true;
         if (Number(parsed._version) > DATA_VERSION) dataLocked = true;   // newer than this app: read-only
       }
     }
-  }catch(e){ items = []; }
+  }catch(e){ dataLocked = true; remoteReady = false; }
 }
 
 function saveLocal(){
@@ -1538,6 +1579,7 @@ function resetInapplicableFilters() {
 }
 function setTab(id) { currentTab = id; rememberTab(); resetInapplicableFilters(); render(); }
 function defaultStatusForTab() {
+  if(currentTab === 'inventory')return 'stash';
   const d = TAB_DEFS.find(function(x) { return x.id === currentTab; });
   return d ? d.newStatus : 'draft';
 }
@@ -1554,7 +1596,7 @@ function renderTabs() {
     const n = items.filter(function(i) { return tabOf(i.status) === d.id && i.status !== 'returned'; }).length;
     return '<button class="tab' + (d.id === currentTab ? ' active' : '') + '" role="tab" aria-selected="' + (d.id === currentTab) +
       '" onclick="setTab(\'' + d.id + '\')">' + '<span class="tab-label">' + d.label + '</span><strong class="tab-count">' + n + '</strong></button>';
-  }).join('');
+  }).join('') + '<button class="tab' + (currentTab === 'inventory' ? ' active' : '') + '" role="tab" aria-selected="' + (currentTab === 'inventory') + '" onclick="setTab(\'inventory\')"><span class="tab-label">Inventory</span><strong class="tab-count">' + items.filter(inventoryEligible).length + '</strong></button>';
 }
 function updateFilterUI() {
   let n = 0;
@@ -1831,6 +1873,10 @@ function showToast(msg, isErr) {
 const IS_VIEW_MODE = new URLSearchParams(window.location.search).has('view');
 
 function render() {
+  const inventoryOpen = currentTab === 'inventory';
+  document.getElementById('inventory-module').hidden = !inventoryOpen;
+  ['.ubar-wrap','.items-wrap','#stats-row','#chips','#results-note'].forEach(selector=>{const el=document.querySelector(selector);if(el)el.hidden=inventoryOpen;});
+  if(inventoryOpen){renderTabs();renderInventory();return;}
   autoPickTab();
   refreshCategoryFilter();
   refreshFilterOptions();
@@ -2280,6 +2326,7 @@ function closeModal() {
 }
 
 function saveItem() {
+  if(dataLocked){lockedNotice('data is read-only');return;}
   const name = document.getElementById('f-name').value.trim();
   if (!name) { document.getElementById('f-name').focus(); showToast('Item name is required', true); return; }
   const status   = document.getElementById('f-status').value;
@@ -2332,6 +2379,7 @@ function saveItem() {
   }
 
   if (tradeUpdate) tradeUpdate();
+  inventoryIncludeOwned();
   const wasEdit = !!editingId;
   const dest    = tabOf(data.status);
   const moved   = dest !== currentTab;
@@ -2343,8 +2391,10 @@ function saveItem() {
 }
 
 function deleteItem() {
+  if(dataLocked){lockedNotice('data is read-only');return;}
   if (!editingId) return;
   if (items.some(i => (i.trade && i.trade.incomingId === editingId) || (i.id === editingId && i.trade))) { showToast('Trade history links this item. Keep it to preserve the exchange.', true); return; }
+  if (inventoryState.sessions.some(s=>s.expectedIds.includes(editingId))) { showToast('Inventory history links this item. Keep the record to preserve its checks.', true); return; }
   if (!confirm('Delete this item? This cannot be undone.')) return;
   items = items.filter(i => i.id !== editingId);
   closeModal();
@@ -2792,6 +2842,251 @@ function printItem(id) {
     }
   });
 }
+
+// ── PHYSICAL INVENTORY MODULE ─────────────────────────────────────
+// Sessions live in the same versioned envelope as items. Finished checks are
+// immutable snapshots; moving a bag never changes an earlier verification.
+const INVENTORY_LOCATIONS = [
+  ...Array.from({length:5},(_,i)=>({id:'l'+(i+1),code:'L'+(i+1),label:'Bag Closet · Left · Cubby '+(i+1)})),
+  ...Array.from({length:3},(_,i)=>({id:'c'+(i+1),code:'C'+(i+1),label:'Bag Closet · Center · Cubby '+(i+1)})),
+  ...Array.from({length:5},(_,i)=>({id:'r'+(i+1),code:'R'+(i+1),label:'Bag Closet · Right · Cubby '+(i+1)})),
+  {id:'ls1',code:'LS1',label:'Bag Closet · Left Wall · Upper Shelf'},
+  {id:'ls2',code:'LS2',label:'Bag Closet · Left Wall · Lower Shelf'},
+  {id:'rs1',code:'RS1',label:'Bag Closet · Right Wall · Upper Shelf'},
+  {id:'rs2',code:'RS2',label:'Bag Closet · Right Wall · Lower Shelf'},
+  {id:'elsewhere',code:'Elsewhere',label:'Elsewhere / In use'}
+];
+let inventoryState = {sessions:[]};
+let envelopeExtras = {};
+let inventoryLocationFilter = '';
+let inventoryStatusFilter = 'all';
+let inventorySearch = '';
+let inventoryHistoryId = '';
+function inventoryEligible(i) { return ['stash','draft','active','hold'].includes(i.status); }
+function inventoryLocation(id) { return INVENTORY_LOCATIONS.find(l=>l.id===id); }
+function inventoryLocationLabel(id,detail) {
+  const loc=inventoryLocation(id);
+  return loc ? (id==='elsewhere' && detail ? 'Elsewhere · '+detail : loc.label) : 'Not assigned';
+}
+function validateInventoryState(state) {
+  if (!state || typeof state!=='object' || Array.isArray(state) || !Array.isArray(state.sessions))
+    throw new Error('inventory history format not recognised');
+  const ids=new Set();let open=0;
+  for(const s of state.sessions) {
+    if(!s || typeof s.id!=='string' || !s.id || ids.has(s.id) ||
+       !/^\d{4}-\d{2}-\d{2}$/.test(s.date) || !['open','finished'].includes(s.status) ||
+       !Array.isArray(s.expectedIds) || s.expectedIds.some(id=>typeof id!=='string') ||
+       new Set(s.expectedIds).size!==s.expectedIds.length || !Array.isArray(s.checks))
+      throw new Error('inventory session format not recognised');
+    ids.add(s.id);if(s.status==='open')open++;
+    const checked=new Set();
+    for(const c of s.checks) {
+      if(!c || typeof c.itemId!=='string' || checked.has(c.itemId) ||
+         !s.expectedIds.includes(c.itemId) || !['verified','not-found'].includes(c.status) ||
+         (c.status==='verified' && !inventoryLocation(c.locationId)))
+        throw new Error('inventory check format not recognised');
+      checked.add(c.itemId);
+    }
+  }
+  if(open>1)throw new Error('more than one inventory session is open');
+}
+function inventoryLoadEnvelope(parsed) {
+  inventoryState={sessions:[]};
+  if(parsed.inventory) { try { validateInventoryState(parsed.inventory); inventoryState=JSON.parse(JSON.stringify(parsed.inventory)); } catch(e) { if(parsed._version<=DATA_VERSION)throw e; } }
+  envelopeExtras=Object.fromEntries(Object.entries(parsed).filter(([k])=>!['_version','items','inventory','_syncSHA','_dirty'].includes(k)));
+}
+function inventoryEnvelope() { return {...envelopeExtras,_version:DATA_VERSION,items,inventory:inventoryState}; }
+function inventoryActive() { return inventoryState.sessions.find(s=>s.status==='open'); }
+function inventorySelected() { return inventoryHistoryId ? inventoryState.sessions.find(s=>s.id===inventoryHistoryId) : inventoryActive(); }
+function inventoryCanEdit() {
+  if(dataLocked || IS_VIEW_MODE) { showToast('Inventory is read-only. Reload the latest app before editing.',true);return false; }
+  return true;
+}
+function inventorySnapshot(i) { return {id:i.id,name:i.name,brand:i.brand||'',color:i.color||'',lastInventoried:i.lastInventoried||''}; }
+function inventoryIncludeOwned() {
+ const s=inventoryActive();if(!s)return;
+ s.roster=s.roster||[];
+ for(const i of items.filter(inventoryEligible))if(!s.expectedIds.includes(i.id)){s.expectedIds.push(i.id);s.roster.push(inventorySnapshot(i));}
+}
+function inventoryStart(date,notes) {
+  if(!inventoryCanEdit())return null;
+  if(inventoryActive())throw new Error('Finish the open inventory before starting another.');
+  const day=date||localISO(new Date());
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(day) || !Number.isFinite(Date.parse(day+'T12:00:00Z')) ||
+     new Date(day+'T12:00:00Z').toISOString().slice(0,10)!==day)throw new Error('Choose a valid inventory date.');
+  const s={id:'inventory-'+newId(),date:day,startedAt:new Date().toISOString(),status:'open',
+    notes:notes||'',expectedIds:items.filter(inventoryEligible).map(i=>i.id),roster:items.filter(inventoryEligible).map(inventorySnapshot),checks:[]};
+  inventoryState.sessions.unshift(s);inventoryHistoryId='';scheduleSave();return s;
+}
+function inventoryStartFromUI() {
+  try {inventoryStart(document.getElementById('inventory-date').value,document.getElementById('inventory-session-note').value.trim());render();}
+  catch(e){showToast(e.message,true);}
+}
+function inventoryCurrentLocation(id,locationId,detail) {
+  if(!inventoryCanEdit())return;
+  const item=items.find(i=>i.id===id);
+  if(!item || !inventoryEligible(item))throw new Error('Only owned items can be located.');
+  if(!inventoryLocation(locationId))throw new Error('Select a location.');
+  if(locationId==='elsewhere'&&!String(detail||'').trim())throw new Error('Describe the other location.');
+  item.locationId=locationId;item.locationDetail=locationId==='elsewhere'?String(detail).trim():'';
+  scheduleSave();
+}
+function inventoryRecord(id,status,locationId,detail,note) {
+  if(!inventoryCanEdit())return;
+  const session=inventoryActive(),item=items.find(i=>i.id===id);
+  if(!session)throw new Error('Start an inventory first.');
+  if(!item || !inventoryEligible(item))throw new Error('This item is no longer owned; it cannot be verified.');
+  if(!['verified','not-found'].includes(status))throw new Error('Invalid check status.');
+  if(status==='verified' && (!inventoryLocation(locationId)||(locationId==='elsewhere'&&!String(detail||'').trim())))
+    throw new Error('Select a location; describe it if Elsewhere.');
+  inventoryIncludeOwned();
+  const check={itemId:id,name:item.name,brand:item.brand||'',color:item.color||'',status,
+    locationId:status==='verified'?locationId:(item.locationId||''),
+    locationDetail:status==='verified'?(detail||''):(item.locationDetail||''),
+    note:note||'',checkedAt:new Date().toISOString(),date:session.date};
+  const previous=session.checks.findIndex(c=>c.itemId===id);
+  if(previous<0)session.checks.push(check);else session.checks[previous]=check;
+  if(status==='verified') {
+    item.locationId=locationId;item.locationDetail=locationId==='elsewhere'?(detail||''):'';
+    item.lastInventoried=[item.lastInventoried||'',session.date].sort().pop();
+  }
+  if(status==='not-found') {
+    const dates=inventoryState.sessions.flatMap(s=>s.checks.filter(c=>c.itemId===id&&c.status==='verified').map(c=>s.date));
+    dates.push(session.roster?.find(r=>r.id===id)?.lastInventoried||'');
+    item.lastInventoried=dates.sort().pop()||'';
+  }
+  scheduleSave();
+}
+function inventoryRowAction(button,action) {
+  const row=button.closest('[data-inventory-id]'),id=row.dataset.inventoryId;
+  const loc=row.querySelector('[data-field="location"]').value,
+    detail=row.querySelector('[data-field="detail"]').value.trim(),
+    note=row.querySelector('[data-field="note"]').value.trim();
+  try {
+    if(action==='move')inventoryCurrentLocation(id,loc,detail);
+    else inventoryRecord(id,action,loc,detail,note);
+    render();
+  }catch(e){showToast(e.message,true);}
+}
+function inventoryFinish() {
+  if(!inventoryCanEdit())return;
+  const s=inventoryActive();if(!s)return;
+  const unexamined=s.expectedIds.filter(id=>!s.checks.some(c=>c.itemId===id)).length;
+  const missing=s.checks.filter(c=>c.status==='not-found').length;
+  if(!confirm('Finish this inventory? '+unexamined+' not checked and '+missing+' not found will remain in its history.'))return;
+  s.status='finished';s.finishedAt=new Date().toISOString();inventoryHistoryId=s.id;scheduleSave();render();
+}
+function inventoryOptions(selected,blank) {
+  return (blank===false?'':'<option value="">Not assigned</option>')+
+    INVENTORY_LOCATIONS.map(l=>'<option value="'+l.id+'"'+(selected===l.id?' selected':'')+'>'+esc(l.code+' · '+l.label.replace('Bag Closet · ',''))+'</option>').join('');
+}
+function inventoryProgress(s) {
+  return {total:s.expectedIds.length,verified:s.checks.filter(c=>c.status==='verified').length,
+    missing:s.checks.filter(c=>c.status==='not-found').length,
+    unchecked:s.expectedIds.filter(id=>!s.checks.some(c=>c.itemId===id)).length};
+}
+function inventoryChangeLocationFilter(value){inventoryLocationFilter=value;renderInventory();}
+function inventoryShowHistory(id){inventoryHistoryId=id;renderInventory();}
+function renderInventory() {
+  const root=document.getElementById('inventory-module');if(!root)return;
+  const active=inventoryActive(),s=inventorySelected(),history=!!(s&&s.status==='finished'),readOnly=dataLocked||IS_VIEW_MODE;
+  const disabled=readOnly?' disabled':'';
+  const snapshots=s?s.expectedIds.map(id=>{
+    const live=items.find(i=>i.id===id),check=s.checks.find(c=>c.itemId===id);
+    const snapshot=s.roster?.find(r=>r.id===id);
+    return {item:history?{...live,...snapshot,...(check?{name:check.name,brand:check.brand,color:check.color}:{}),id,images:live?.images||[]}:(live||{id,name:check?.name||'Removed item',brand:check?.brand||'',color:check?.color||'',images:[]}),check};
+  }):items.filter(inventoryEligible).map(item=>({item,check:null}));
+  const p=s?inventoryProgress(s):null;
+  let html='<div class="inventory-heading"><div><h2>Inventory</h2><p>Bag Closet · 13 cubbies and 4 wall shelves · Numbered top to bottom, facing the cabinets.</p></div>'+
+    '<button class="ubtn add" onclick="inventoryOpenDiscovery()"'+disabled+'>+ Bag not in app</button></div>';
+  if(readOnly)html+='<p class="inventory-notice">Read-only: your data is protected. Reload the latest app before making changes.</p>';
+  html+='<div class="inventory-session">';
+  if(!active && !history)html+='<div class="inventory-controls"><label>Inventory date<input id="inventory-date" type="date" value="'+localISO(new Date())+'"></label><label>Session note<input id="inventory-session-note" placeholder="Optional"></label><button class="ubtn add" onclick="inventoryStartFromUI()"'+disabled+'>Start inventory</button></div><p>Start a session to verify bags. Location changes on their own do not count as a physical check.</p>';
+  if(s)html+='<div class="inventory-controls"><strong>'+esc(s.date)+' · '+(history?'Finished inventory':'Inventory in progress')+'</strong>'+
+    (!history?'<button class="ubtn" onclick="inventoryFinish()"'+disabled+'>Finish inventory</button>':'')+'</div>'+
+    (s.notes?'<p>'+esc(s.notes)+'</p>':'')+
+    '<p aria-live="polite"><strong>'+p.verified+' of '+p.total+' verified</strong> · '+p.unchecked+' not checked · '+p.missing+' not found</p>'+
+    '<progress value="'+p.verified+'" max="'+Math.max(1,p.total)+'" aria-label="Verified items"></progress>'+
+    (!history?'<p>Progress saves as you go. You can leave and resume this session.</p>':'');
+  html+='<div class="inventory-controls"><label>Session<select onchange="inventoryShowHistory(this.value)"><option value="">'+(active?'Current inventory':'Locations / Start inventory')+'</option>'+
+    inventoryState.sessions.filter(x=>x.status==='finished').map(x=>'<option value="'+esc(x.id)+'"'+(x.id===inventoryHistoryId?' selected':'')+'>'+esc(x.date)+' · '+inventoryProgress(x).verified+'/'+x.expectedIds.length+' verified</option>').join('')+'</select></label>'+
+    '<label>Location<select onchange="inventoryChangeLocationFilter(this.value)"><option value="">All locations</option><option value="unassigned"'+(inventoryLocationFilter==='unassigned'?' selected':'')+'>Not assigned</option>'+inventoryOptions(inventoryLocationFilter,false)+'</select></label>'+
+    '<label>Check status<select onchange="inventoryStatusFilter=this.value;renderInventory()">'+[['all','All bags'],['unchecked','Not checked'],['verified','Verified'],['not-found','Not found']].map(([id,label])=>'<option value="'+id+'"'+(inventoryStatusFilter===id?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
+    '<label>Search<input value="'+esc(inventorySearch)+'" placeholder="Name, brand, color…" oninput="inventorySearch=this.value;inventoryFilterRows()"></label></div></div>';
+  if(!s)html+='<p>Current locations for owned and listed items. Wishlist, Sold, Returned and Traded items are excluded.</p>';
+  html+='<div class="inventory-rows">';
+  let visible=0;
+  for(const {item,check} of snapshots) {
+    const status=check?.status||'unchecked',loc=history?(check?.locationId||''):(item.locationId||''),detail=history?(check?.locationDetail||''):(item.locationDetail||'');
+    if(inventoryLocationFilter==='unassigned'?!!loc:inventoryLocationFilter&&loc!==inventoryLocationFilter)continue;
+    if(inventoryStatusFilter!=='all'&&status!==inventoryStatusFilter)continue;
+    visible++;
+    const itemDisabled=readOnly||history||!inventoryEligible(item)?' disabled':'';
+    html+='<article class="inventory-row" data-inventory-id="'+esc(item.id)+'" data-search="'+esc([item.name,item.brand,item.color,item.sku].join(' ').toLowerCase())+'">'+
+      '<div class="inventory-identity">'+(item.images?.[0]?'<img src="'+esc(item.images[0])+'" alt="" loading="lazy">':'<div class="inventory-placeholder">No photo yet</div>')+
+      '<div><h3>'+esc(item.name)+'</h3><p>'+esc([item.brand,item.color,item.sku].filter(Boolean).join(' · '))+'</p>'+
+      '<p class="inventory-badge">'+({'unchecked':'Not checked','verified':'Verified','not-found':'Not found'}[status])+'</p>'+
+      '<p>'+(history?esc(check?'Check date: '+check.date:'Not checked in this session'):('Last inventoried: '+esc(item.lastInventoried||'Never')))+'</p></div></div>';
+    if(history)html+='<p>'+esc(inventoryLocationLabel(loc,detail))+'</p>'+(check?.note?'<p>'+esc(check.note)+'</p>':'');
+    else html+='<div class="inventory-controls"><label>Location<select data-field="location"'+itemDisabled+'>'+inventoryOptions(loc)+'</select></label>'+
+      '<label>Elsewhere detail<input data-field="detail" value="'+esc(detail)+'" placeholder="Only if Elsewhere"'+itemDisabled+'></label>'+
+      '<label>Check note<input data-field="note" value="'+esc(check?.note||'')+'" placeholder="Optional"'+itemDisabled+'></label></div>'+
+      '<div class="inventory-controls"><button class="ubtn" onclick="inventoryRowAction(this,\'move\')"'+itemDisabled+'>Save location only</button>'+
+      (active?'<button class="ubtn add" onclick="inventoryRowAction(this,\'verified\')"'+itemDisabled+'>Verify here</button><button class="ubtn" onclick="inventoryRowAction(this,\'not-found\')"'+itemDisabled+'>Not found</button>':'')+
+      '<button class="ubtn" data-id="'+esc(item.id)+'" onclick="openModal(this.dataset.id)"'+(items.some(i=>i.id===item.id)?'':' disabled')+'>Item details</button></div>';
+    html+='</article>';
+  }
+  html+='</div><p id="inventory-empty"'+(visible?' hidden':'')+'>No bags match these filters.</p>';
+  root.innerHTML=html;inventoryFilterRows();
+}
+function inventoryFilterRows() {
+  const root=document.getElementById('inventory-module');if(!root)return;
+  const q=inventorySearch.trim().toLowerCase();let count=0;
+  root.querySelectorAll('[data-inventory-id]').forEach(row=>{row.hidden=!row.dataset.search.includes(q);if(!row.hidden)count++;});
+  const empty=document.getElementById('inventory-empty');if(empty)empty.hidden=count>0;
+}
+function inventoryOpenDiscovery() {
+  if(!inventoryCanEdit())return;
+  document.getElementById('inventory-discovery-form').reset();
+  document.getElementById('discovery-location').innerHTML=inventoryOptions(inventoryLocationFilter==='unassigned'?'':inventoryLocationFilter);
+  document.getElementById('discovery-matches').textContent='';
+  document.getElementById('inventory-discovery').showModal();
+}
+function inventoryDiscoveryMatches() {
+  const name=document.getElementById('discovery-name').value.trim().toLowerCase();
+  const found=name?items.filter(i=>i.name.toLowerCase().includes(name)).slice(0,8):[];
+  document.getElementById('discovery-matches').textContent=found.length?
+    'Already in the app: '+found.map(i=>[i.brand,i.name,i.color].filter(Boolean).join(' ')).join('; '):'';
+}
+function inventoryDiscover(data) {
+  if(!inventoryCanEdit())return null;
+  const name=String(data.name||'').trim(),brand=String(data.brand||'').trim(),color=String(data.color||'').trim();
+  if(!name)throw new Error('Enter a bag name or temporary description.');
+  if(!inventoryLocation(data.locationId))throw new Error('Choose where you found it.');
+  if(data.locationId==='elsewhere'&&!String(data.locationDetail||'').trim())throw new Error('Describe the other location.');
+  const key=s=>String(s||'').trim().toLowerCase();
+  if(!data.separateBag && items.some(i=>key(i.name)===key(name)&&key(i.brand)===key(brand)&&key(i.color)===key(color)))
+    throw new Error('A matching record exists. Verify that item, or confirm this is a separate bag.');
+  const item={id:newId(),name,brand,color,category:'Carryall',status:'stash',cost:null,costCurrency:'USD',costUSD:null,
+    acquired:'',receipt:false,purchaseType:'',images:[],notes:data.note||'',price:null,soldPrice:null,priceHistory:[],
+    locationId:data.locationId,locationDetail:data.locationId==='elsewhere'?data.locationDetail:'',inventoryDiscovered:true};
+  items.unshift(item);
+  const active=inventoryActive();
+  if(active)inventoryRecord(item.id,'verified',data.locationId,data.locationDetail,data.note);
+  else scheduleSave();
+  return item;
+}
+function inventorySaveDiscovery(event) {
+  event.preventDefault();
+  try {
+    inventoryDiscover({name:document.getElementById('discovery-name').value,brand:document.getElementById('discovery-brand').value,
+      color:document.getElementById('discovery-color').value,locationId:document.getElementById('discovery-location').value,
+      locationDetail:document.getElementById('discovery-detail').value.trim(),note:document.getElementById('discovery-note').value.trim(),
+      separateBag:document.getElementById('discovery-separate').checked});
+    document.getElementById('inventory-discovery').close();render();showToast('Bag added · details can be completed later');
+  }catch(e){showToast(e.message,true);}
+}
+
 </script>
 <div id="print-sheet"><div id="print-content"></div></div>
 
