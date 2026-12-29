@@ -735,6 +735,9 @@ body.view-mode .ubar-wrap,body.view-mode .chips,body.view-mode .results-note{dis
 </style>
 <style>
 /* Physical inventory */
+[hidden]{display:none!important}
+.inventory-module .ubtn,#inventory-discovery .ubtn{font:inherit;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:10px 16px;border-radius:22px;border:1.5px solid var(--np-thread);background:#fff;color:var(--ink);cursor:pointer}
+.inventory-module .ubtn.add,#inventory-discovery .ubtn.add{background:var(--np-main);border-color:var(--np-main);color:#fff;font-weight:600}
 .inventory-module{max-width:1440px;margin:24px auto 60px;padding:0 32px;color:var(--text)}
 .inventory-module h2{font-size:1.55rem;margin:0 0 8px}.inventory-module p{font-size:.85rem;line-height:1.55}
 .inventory-heading{display:flex;gap:20px;justify-content:space-between;align-items:center;margin-bottom:20px}
