@@ -3012,7 +3012,7 @@ function renderInventory() {
     inventoryState.sessions.filter(x=>x.status==='finished').map(x=>'<option value="'+esc(x.id)+'"'+(x.id===inventoryHistoryId?' selected':'')+'>'+esc(x.date)+' · '+inventoryProgress(x).verified+'/'+x.expectedIds.length+' verified</option>').join('')+'</select></label>'+
     '<label>Location<select onchange="inventoryChangeLocationFilter(this.value)"><option value="">All locations</option><option value="unassigned"'+(inventoryLocationFilter==='unassigned'?' selected':'')+'>Not assigned</option>'+inventoryOptions(inventoryLocationFilter,false)+'</select></label>'+
     '<label>Check status<select onchange="inventoryStatusFilter=this.value;renderInventory()">'+[['all','All bags'],['unchecked','Not checked'],['verified','Verified'],['not-found','Not found']].map(([id,label])=>'<option value="'+id+'"'+(inventoryStatusFilter===id?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
-    '<label>Search<input value="'+esc(inventorySearch)+'" placeholder="Name, brand, color…" oninput="inventorySearch=this.value;inventoryFilterRows()"></label></div></div>';
+    '<label>Search<input value="'+esc(inventorySearch)+'" placeholder="Name, brand, color…" oninput="inventorySearch=this.value;inventoryFilterRows()"></label><button class="ubtn" type="button" onclick="inventoryClearFilters()">Clear filters</button></div></div>';
   if(!s)html+='<p>Current locations for owned and listed items. Wishlist, Sold, Returned and Traded items are excluded.</p>';
   html+='<div class="inventory-rows">';
   let visible=0;
@@ -3038,6 +3038,12 @@ function renderInventory() {
   }
   html+='</div><p id="inventory-empty"'+(visible?' hidden':'')+'>No bags match these filters.</p>';
   root.innerHTML=html;inventoryFilterRows();
+}
+function inventoryClearFilters() {
+  inventoryLocationFilter = '';
+  inventoryStatusFilter = 'all';
+  inventorySearch = '';
+  renderInventory();
 }
 function inventoryFilterRows() {
   const root=document.getElementById('inventory-module');if(!root)return;
