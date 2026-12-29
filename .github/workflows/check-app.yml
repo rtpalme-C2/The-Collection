@@ -1,0 +1,22 @@
+name: Check app
+on:
+  push:
+    paths:
+      - 'the-collection.html'
+      - 'tests/**'
+      - '.github/workflows/check-app.yml'
+  pull_request:
+    paths:
+      - 'the-collection.html'
+      - 'tests/**'
+      - '.github/workflows/check-app.yml'
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/sync.cjs
+      - run: node tests/trades.cjs
