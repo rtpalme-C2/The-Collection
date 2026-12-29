@@ -15,7 +15,7 @@ function setup() {
   return {ctx,calls,responses,storage,run:code=>vm.runInContext(code,ctx)};
 }
 function remote(text,sha='s1') {return {ok:true,status:200,json:async()=>({sha,encoding:'base64',content:Buffer.from(text).toString('base64')})};}
-function good(items=[],version=1){return JSON.stringify({_version:version,items});}
+function good(items=[],version=2){return JSON.stringify({_version:version,items});}
 function saved(sha='s2'){return {ok:true,status:200,json:async()=>({content:{sha}})};}
 (async()=>{
   for(const text of ['[]','null','true','"text"','{broken','',good([], '1'),good([{id:'a'},{id:'a'}])]) {
@@ -23,7 +23,7 @@ function saved(sha='s2'){return {ok:true,status:200,json:async()=>({content:{sha
     assert.equal(t.calls.length,1);assert(t.run('dataLocked'));assert(!t.run('pushAllowed()'));
   }
   for(const items of [[],[{id:'future'}]]) {
-    const t=setup();t.responses.push(remote(good(items,2)));await t.run('syncFromGitHub()');
+    const t=setup();t.responses.push(remote(good(items,3)));await t.run('syncFromGitHub()');
     assert(t.run('dataLocked'));assert.equal(t.calls.length,1);
   }
   {
