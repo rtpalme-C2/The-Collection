@@ -758,6 +758,7 @@ body.view-mode .ubar-wrap,body.view-mode .chips,body.view-mode .results-note{dis
       <span id="sync-label">Not connected to GitHub</span>
     </div>
     <div class="sync-actions">
+      <button class="btn-sync" onclick="downloadBackup()">Download backup</button>
       <button class="btn-sync" onclick="resetLocalData()">Reset local data</button>
       <button class="btn-sync" id="btn-disconnect" style="display:none" onclick="disconnectGitHub()">Disconnect</button>
       <button class="btn-sync primary" id="btn-connect" onclick="openPATModal()">Connect GitHub</button>
