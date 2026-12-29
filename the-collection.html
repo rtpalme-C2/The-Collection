@@ -1145,10 +1145,13 @@ const DATA_VERSION = 1;
 let lastKnownCount = 0;  // item count last read from, or saved to, GitHub (used by the save guard)
 let saveTimer   = null;
 let pendingSave = false;
+let loadedSHA = null; // Revision belonging to the inventory actually loaded, never a refreshed write token.
+let localDirty = false;
+let editRevision = 0;
 let remoteReady  = false;  // true once the remote file has been read (or confirmed missing/empty)
 let localTrusted = false;  // true when this device started with real cached data (not seed/empty)
 let dataLocked   = false;  // true when the data file is newer than this app: read-only, never overwritten
-function pushAllowed() { return !dataLocked && (remoteReady || localTrusted); }
+function pushAllowed() { return !dataLocked && remoteReady; }
 function lockedNotice(msg) {
   setSyncStatus('error', 'Read-only — ' + msg);
   showToast('Read-only: ' + msg + '. Reload with the latest app version.', true);
@@ -1200,6 +1203,8 @@ function disconnectGitHub() {
   if (!confirm('Remove GitHub token from this browser?\n\nLocal data will be kept.')) return;
   localStorage.removeItem(LS_PAT);
   localStorage.removeItem(LS_SHA);
+  remoteReady = false;
+  loadedSHA = null;
   updateSetupBanner();
   setSyncStatus('disconnected', 'Not connected to GitHub');
 }
@@ -1238,10 +1243,9 @@ function setSyncStatus(state, label) {
 function readRemote() {
   return fetch(GH_API_URL, {
     cache: 'no-store',
-    headers: { 'Authorization': 'Bearer ' + getPAT(), 'Accept': 'application/vnd.github.raw+json' }
+    headers: { 'Authorization': 'Bearer ' + getPAT(), 'Accept': 'application/vnd.github+json' }
   });
 }
-// GitHub also answers 404 when a token cannot see a private repo. Before treating a 404 as "no file yet", check the repo itself.
 async function repoReachable() {
   try {
     const res = await fetch('https://api.github.com/repos/' + GH_OWNER + '/' + GH_REPO, {
@@ -1252,76 +1256,97 @@ async function repoReachable() {
   } catch (e) { return false; }
 }
 
+// Contents and SHA come from the SAME response, so a later write cannot borrow
+// the revision of inventory that this device never loaded.
+function decodeRemoteFile(file) {
+  if (!file || typeof file.sha !== 'string' || !file.sha ||
+      file.encoding !== 'base64' || typeof file.content !== 'string') {
+    throw new Error('GitHub file response not recognised');
+  }
+  const bytes = Uint8Array.from(atob(file.content.replace(/\s/g, '')), c => c.charCodeAt(0));
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  if (!text.trim()) throw new Error('data file is empty; restore a valid backup before syncing');
+  const parsed = JSON.parse(text);
+  if (!parsed || Array.isArray(parsed) || !Array.isArray(parsed.items) ||
+      !Number.isInteger(parsed._version) || parsed._version < 0) {
+    throw new Error('data file format not recognised');
+  }
+  const ids = new Set();
+  for (const item of parsed.items) {
+    if (!item || typeof item !== 'object' || Array.isArray(item) ||
+        typeof item.id !== 'string' || !item.id || ids.has(item.id)) {
+      throw new Error('data file contains invalid or duplicate item IDs');
+    }
+    ids.add(item.id);
+  }
+  return parsed;
+}
+function syncConflict() {
+  remoteReady = false;
+  setSyncStatus('error', 'Newer GitHub changes — local edits kept');
+  showToast('Another device changed the inventory. Download a backup of your local edits before reloading or reconciling. Nothing was overwritten.', true);
+}
+
 async function syncFromGitHub() {
+  if (pendingSave) return;
+  clearTimeout(saveTimer); saveTimer = null;
+  const revisionAtRead = editRevision;
   setSyncStatus('saving', 'Loading from GitHub…');
   try {
     const res = await readRemote();
     if (res.status === 404) {
-      // Only create the data file if the repo is reachable, which proves the file really is missing. Otherwise change nothing.
       if (!(await repoReachable())) {
+        remoteReady = false;
         setSyncStatus('error', 'Cannot reach the data repo — working offline');
         showToast('Your GitHub token cannot see the data repo. Nothing was changed. Reconnect with a token that has access.', true);
         return;
       }
+      // A previously loaded file disappearing is not permission to recreate it.
+      if (loadedSHA) { syncConflict(); return; }
       remoteReady = true;
-      setSyncStatus('saving', 'Creating data file on GitHub…');
+      dataLocked = false;
       await saveToGitHub();
       return;
     }
-    if (res.status === 401 || res.status === 403) {
-      setSyncStatus('error', 'GitHub refused the token — working offline');
-      showToast('GitHub refused your token. Nothing was changed. Check that it has not expired, then reconnect.', true);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const file = await res.json();
+    let parsed;
+    try { parsed = decodeRemoteFile(file); }
+    catch (e) {
+      remoteReady = false; dataLocked = true;
+      lockedNotice(e.message);
       return;
     }
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const text = await res.text();
-    if (!text || !text.trim()) remoteReady = true;
-    if (text && text.trim().startsWith('{')) {
-      const parsed = JSON.parse(text);
-      remoteReady = true;
-      if (!parsed || !Array.isArray(parsed.items)) {
-        // A non-empty file we don't recognise is never overwritten.
-        dataLocked = true;
-        lockedNotice('data file format not recognised');
-        return;
+    if (parsed._version > DATA_VERSION) {
+      remoteReady = false; dataLocked = true;
+      // Preserve unsaved local work, even if the future file has zero records.
+      if (!localDirty && revisionAtRead === editRevision) {
+        items = parsed.items; lastKnownCount = items.length; render();
       }
-      if (Number(parsed._version) > DATA_VERSION && parsed.items.length > 0) {
-        items = parsed.items;
-        lastKnownCount = items.length;
-        dataLocked = true;
-        render();
-        lockedNotice('data file is from a newer app version');
-        return;
-      }
-      if (parsed.items.length > 0) {
-        items = parsed.items;
-        lastKnownCount = items.length;
-        const migrated = migrateItems();
-        saveLocal();
-        render();
-        setSyncStatus('connected', 'Synced from GitHub · ' + new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
-        await fetchSHA();
-        if (migrated) scheduleSave();
-        return;
-      }
+      lockedNotice('data file is from a newer app version');
+      return;
     }
-    setSyncStatus('saving', 'Pushing local data to GitHub…');
-    await saveToGitHub();
-  } catch(e) {
+    if (localDirty || revisionAtRead !== editRevision) {
+      if (!loadedSHA || loadedSHA !== file.sha) { syncConflict(); return; }
+      remoteReady = true; dataLocked = false;
+      await saveToGitHub();
+      return;
+    }
+    items = parsed.items; // A valid empty inventory stays empty.
+    loadedSHA = file.sha;
+    setSHA(loadedSHA);
+    remoteReady = true; dataLocked = false;
+    lastKnownCount = items.length;
+    const migrated = migrateItems();
+    saveLocal();
+    render();
+    setSyncStatus('connected', 'Synced from GitHub · ' + new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
+    if (migrated) scheduleSave();
+  } catch (e) {
+    remoteReady = false;
     setSyncStatus('error', 'GitHub sync failed — working offline');
-    showToast('Could not reach GitHub. Changes saved locally.');
+    showToast('Could not load GitHub: ' + e.message + '. Local edits kept.');
   }
-}
-
-async function fetchSHA() {
-  try {
-    const res = await fetch(GH_API_URL, {
-      headers: { 'Authorization': 'Bearer ' + getPAT(), 'Accept': 'application/vnd.github+json' }
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data.sha) setSHA(data.sha);
-  } catch(e) {}
 }
 
 // Save guard: a push that would cut the list sharply is almost certainly a bad load, not a real edit.
@@ -1331,22 +1356,23 @@ function saveLooksDestructive() {
 }
 
 async function saveToGitHub() {
-  if (!configOk()) return;
+  if (!configOk() || pendingSave) return;
+  clearTimeout(saveTimer); saveTimer = null;
   if (!pushAllowed()) { setSyncStatus('error', 'Not synced yet — changes kept locally'); return; }
   if (saveLooksDestructive()) {
-    saveTimer = null; pendingSave = false;
     setSyncStatus('error', 'Save blocked — item count dropped from ' + lastKnownCount + ' to ' + items.length);
-    showToast('Save blocked: this would cut your list from ' + lastKnownCount + ' to ' + items.length + ' items. GitHub was not changed. Download a backup, then use Reset local data.', true);
+    showToast('Save blocked: download a backup of your local edits and reconcile with GitHub before resetting local data.', true);
     return;
   }
+  const revisionAtSave = editRevision;
+  const payload = JSON.stringify({ _version: DATA_VERSION, items }, null, 2);
+  const savedCount = items.length;
   setSyncStatus('saving', 'Saving to GitHub…');
   pendingSave = true;
   try {
-    await fetchSHA();
-    const payload = { _version: DATA_VERSION, items };
-    const content = btoa(unescape(encodeURIComponent(JSON.stringify(payload, null, 2))));
-    const body = { message: 'The Collection update · ' + localISO(new Date()), content };
-    if (getSHA()) body.sha = getSHA();
+    const body = { message: 'The Collection update · ' + localISO(new Date()),
+      content: btoa(unescape(encodeURIComponent(payload))) };
+    if (loadedSHA) body.sha = loadedSHA;
     const res = await fetch(GH_API_URL, {
       method: 'PUT',
       headers: {
@@ -1356,29 +1382,41 @@ async function saveToGitHub() {
       },
       body: JSON.stringify(body),
     });
+    if (res.status === 409 || res.status === 422) { syncConflict(); return; }
     if (!res.ok) { const err = await res.json().catch(()=>({})); throw new Error(err.message || 'HTTP ' + res.status); }
     const result = await res.json();
-    if (result.content && result.content.sha) setSHA(result.content.sha);
-    pendingSave = false;
-    saveTimer = null;
-    lastKnownCount = items.length;
+    if (!result.content || !result.content.sha) {
+      remoteReady = false;
+      throw new Error('Save response missing revision; reconcile before retrying');
+    }
+    loadedSHA = result.content.sha;
+    setSHA(loadedSHA);
+    lastKnownCount = savedCount;
+    localDirty = editRevision !== revisionAtSave;
+    persist();
     setSyncStatus('connected', 'Saved to GitHub · ' + new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
   } catch(e) {
-    pendingSave = false;
-    saveTimer = null;
+    // A lost response may have committed. Never guess a new SHA to retry.
+    remoteReady = false;
     setSyncStatus('error', 'Save failed — changes kept locally');
     showToast('GitHub save failed: ' + e.message);
+  } finally {
+    pendingSave = false;
+    if (localDirty && pushAllowed()) saveTimer = setTimeout(saveToGitHub, 1200);
   }
 }
 
 function persist() {
   if (dataLocked) return;
-  try { localStorage.setItem(LS_DATA_KEY, JSON.stringify({ _version: DATA_VERSION, items })); }
-  catch(e) {}
+  try { localStorage.setItem(LS_DATA_KEY, JSON.stringify({
+    _version: DATA_VERSION, items, _syncSHA: loadedSHA, _dirty: localDirty
+  })); } catch(e) {}
 }
 
 function scheduleSave() {
   if (dataLocked) { lockedNotice('data file is from a newer app version'); return; }
+  localDirty = true;
+  editRevision++;
   persist();
   if (!configOk()) return;
   if (!pushAllowed()) { setSyncStatus('error', 'Not synced yet — changes kept locally'); return; }
@@ -1428,6 +1466,8 @@ function loadLocal(){
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.items)) {
         items = parsed.items;
+        loadedSHA = typeof parsed._syncSHA === 'string' ? parsed._syncSHA : null;
+        localDirty = parsed._dirty === true;
         if (Number(parsed._version) > DATA_VERSION) dataLocked = true;   // newer than this app: read-only
       }
     }
@@ -1436,7 +1476,7 @@ function loadLocal(){
 
 function saveLocal(){
   if (dataLocked) return;
-  localStorage.setItem(LS_DATA_KEY, JSON.stringify({_version: DATA_VERSION, items}));
+  persist();
 }
 
 function newId(){
