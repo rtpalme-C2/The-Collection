@@ -2047,9 +2047,6 @@ function collSections() {
   }
   if (tab === 'forsale' || tab === 'sold')
     push('CHANNEL', [['', 'All channels']].concat(CHANNELS.map(function(c) { return [c, c]; })), filterChannel, function(v) { filterChannel = v; app(); });
-  if (tab === 'collection')
-    var RR_SHORT = {'Condition not as described':'Condition','Authenticity concern':'Authenticity','Color/finish not as expected':'Color','Size/proportions':'Size','Hardware':'Hardware',"Didn't suit my needs":'Fit','Changed my mind':'Regret','Other':'Other'};
-    push('RETURN REASON', [['', 'All']].concat(RETURN_REASONS.map(function(r) { return [r, RR_SHORT[r] || r]; })), filterReturnReason, function(v) { filterReturnReason = v; app(); });
   if (tab !== 'wishlist') {
     push('BOUGHT', [['', 'All'], ['new', 'New'], ['preowned', 'Pre-Owned']], filterPType, function(v) { filterPType = v; app(); });
     push('CONDITION', [['', 'All']].concat(CONDITIONS.map(function(c) { return [c[0], c[1]]; })), filterCondition, function(v) { filterCondition = v; app(); });
@@ -2065,6 +2062,17 @@ function collSections() {
   push('YEAR ACQUIRED', [['', 'All years']].concat(collYearPairs('acquired')), filterYear, function(v) { filterYear = v; app(); });
   if (tab === 'sold')
     push('YEAR SOLD', [['', 'All years']].concat(collYearPairs('soldDate')), filterYearSold, function(v) { filterYearSold = v; app(); });
+  if (tab === 'collection') {
+    var RR_SHORT = {'Condition not as described':'Condition','Authenticity concern':'Authenticity','Color/finish not as expected':'Color','Size/proportions':'Size','Hardware':'Hardware',"Didn't suit my needs":'Fit','Changed my mind':'Regret','Other':'Other'};
+    push('RETURN REASON', [['', 'All']].concat(RETURN_REASONS.map(function(r) { return [r, RR_SHORT[r] || r]; })), filterReturnReason, function(v) { filterReturnReason = v; app(); });
+  }
+  return secs;
+}
+var collSheetMode = 'filters';
+function collSortSections() {
+  var tab = currentTab, secs = [];
+  var push = function(label, opts, cur, set) { secs.push({ label: label, opts: opts, cur: cur, set: set }); };
+  var app = function() { renderGrid(); };
   push('SORT BY', TAB_SORTS[tab].map(function(k) { return [k, SORT_DEFS[k].label]; }), sortState[tab].key,
     function(v) { sortState[tab] = { key: v, dir: SORT_DEFS[v].dir }; renderSortUI(); app(); });
   push('DIRECTION', [['asc', 'Ascending \u2191'], ['desc', 'Descending \u2193']], sortState[tab].dir,
@@ -2072,10 +2080,11 @@ function collSections() {
   return secs;
 }
 function buildCollSheet() {
-  var secs = collSections();
+  var secs = collSheetMode === 'sort' ? collSortSections() : collSections();
   window._collSecs = secs;
   var titles = { collection: 'Collection filters', wishlist: 'Wishlist filters', forsale: 'For sale filters', sold: 'Sold filters' };
-  document.getElementById('coll-sheet-title').textContent = titles[currentTab] || 'Filters';
+  document.getElementById('coll-sheet-title').textContent = collSheetMode === 'sort' ? 'Sort items' : (titles[currentTab] || 'Filters');
+  document.getElementById('coll-clear-btn').hidden = collSheetMode === 'sort';
   document.getElementById('coll-sheet-body').innerHTML = secs.map(function(s, si) {
     return '<div class="sec"' + (s.label === 'SORT BY' ? ' id="coll-sort-sec"' : '') + '><h5>' + s.label + '</h5><div class="opts">' +
       s.opts.map(function(o, oi) {
@@ -2089,19 +2098,14 @@ function collChipClick(si, oi) {
   s.set(s.opts[oi][0]);
 }
 function openCollSheet(which) {
+  collSheetMode = which === 'sort' ? 'sort' : 'filters';
   buildCollSheet();
   updateFilterUI();
   var bd = document.getElementById('coll-backdrop');
   bd.hidden = false;
   bd.classList.add('open');
   document.body.style.overflow = 'hidden';
-  var t = document.getElementById('coll-sheet-title');
-  if (which === 'sort') {
-    if (t) t.textContent = 'Sort by';
-    setTimeout(function(){ var s = document.getElementById('coll-sort-sec'); if (s) s.scrollIntoView({behavior:'smooth',block:'start'}); }, 50);
-  } else {
-    if (t) t.textContent = 'Filters';
-  }
+  document.getElementById('coll-sheet-body').scrollTop = 0;
 }
 function closeCollSheet() {
   var bd = document.getElementById('coll-backdrop');
@@ -3097,10 +3101,10 @@ function inventorySaveDiscovery(event) {
 <div id="print-sheet"><div id="print-content"></div></div>
 
   <div class="sheet-backdrop" id="coll-backdrop" onclick="closeCollSheet()" hidden>
-    <div class="sheet" onclick="event.stopPropagation()" role="dialog" aria-label="Filters">
+    <div class="sheet" onclick="event.stopPropagation()" role="dialog" aria-labelledby="coll-sheet-title">
       <div class="sh-head"><b id="coll-sheet-title">Filters</b><button class="sh-x" onclick="closeCollSheet()" aria-label="Close">&times;</button></div>
       <div id="coll-sheet-body"></div>
-      <div class="sh-foot"><button class="clear" onclick="clearCollFilters()">Clear all</button><button class="apply" onclick="closeCollSheet()">Show items</button></div>
+      <div class="sh-foot"><button class="clear" id="coll-clear-btn" onclick="clearCollFilters()">Clear all</button><button class="apply" onclick="closeCollSheet()">Show items</button></div>
     </div>
   </div>
 </body>
