@@ -2154,7 +2154,6 @@ function collectionSummary(records, sessions, year = localISO(new Date()).slice(
   return {
     owned: owned.length,
     cost: summaryAmount(owned, costUSD),
-    retailUSD: summaryAmount(owned, item => item.retailCurrency === 'USD' ? numOrNull(item.retailValue) : null),
     newCount: owned.filter(item => item.purchaseType === 'new').length,
     preownedCount: owned.filter(item => item.purchaseType === 'preowned').length,
     category: summaryGroups(owned, item => item.category),
@@ -2200,8 +2199,6 @@ function renderSummary() {
   }
   const metrics = [
     ['Owned Pieces', s.owned], ['Total Purchase Cost', summaryAmountLabel(s.cost)],
-    ['Recorded Retail Value (USD)', s.retailUSD.value === null ? '—' : fmt(s.retailUSD.value) + ' · ' +
-      (s.owned - s.retailUSD.unknown) + ' of ' + s.owned + ' Pieces'],
     ['Purchase Type', [['New', s.newCount], ['Pre-Owned', s.preownedCount],
       ['Not Recorded', s.owned - s.newCount - s.preownedCount]]],
     ['Wishlist Pieces', s.wishlist[0]], ['Listed Pieces', s.listed[0]], ['Pending Trades', s.pendingTrades]

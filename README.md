@@ -41,7 +41,7 @@ An optional `cardImageFrame` on an item defines how the first photo is shown on 
 
 ## Retail value
 
-Retail Value is an optional reference amount with its own currency. It is separate from purchase cost, listing price, and sale proceeds. Summary reports recorded USD retail values for owned pieces. Foreign-currency and unspecified-currency retail amounts remain visible on item cards.
+Retail Value is an optional reference amount with its own currency. It is separate from purchase cost, listing price, and sale proceeds. Recorded retail amounts and their currencies are displayed on individual item cards.
 
 ## Physical inventory
 Open the Inventory tab to start a dated count, pause/resume, or review finished sessions.

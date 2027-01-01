@@ -99,7 +99,7 @@ const retail = collectionSummary([
   {status:'stash',cost:50,retailValue:60},
   {status:'wishlist',retailValue:200,retailCurrency:'USD'}
 ], []);
-check(retail.retailUSD.value === 48.75 && retail.retailUSD.unknown === 2, 'retail summary keeps exact USD retail separate from other currencies and unknowns');
+check(!summaryElement.innerHTML.includes('Recorded Retail Value'), 'summary omits the retail tile');
 check(retail.cost.value === 115, 'retail does not affect purchase cost');
 console.log('Trade and Summary checks passed.');
 `, ctx);
