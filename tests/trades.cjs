@@ -70,5 +70,16 @@ check(summaryElement.innerHTML.includes('<dt>New</dt><dd>1</dd>'), 'new count ha
 check(summaryElement.innerHTML.includes('<dt>Pre-Owned</dt><dd>1</dd>'), 'pre-owned count has a label');
 check(summaryElement.innerHTML.includes('<dt>Not Recorded</dt><dd>1</dd>'), 'missing type has its own row');
 check(summaryElement.innerHTML.includes('<span>Owned Pieces</span><strong>3</strong>'), 'missing type stays in owned count');
+const palette = collectionSummary([
+  {status:'stash', color:'Navy'}, {status:'active', color:'Deep Blue canvas / Bleu Indigo leather'},
+  {status:'stash', color:'British Tan'}, {status:'stash', color:'Navy/Green'},
+  {status:'stash', color:'Grey Multi'}, {status:'stash', color:''},
+  {status:'stash', color:'Unfamiliar Name'}, {status:'sold', color:'Red'}
+], [], '2027');
+const counts = Object.fromEntries(palette.color.map(([family, records]) => [family, records.length]));
+check(counts.Blue === 2 && counts['Brown & Tan'] === 1, 'groups named colors');
+check(counts.Multicolor === 2 && counts['Not Recorded'] === 1 && counts.Other === 1, 'groups mixed, blank and unmapped colors');
+check(Object.values(counts).reduce((total, count) => total + count, 0) === palette.owned, 'each owned piece counts once');
+check(renderColorFamilies(palette.color).includes('<dt>Navy</dt><dd>1</dd>'), 'original color opens in family details');
 console.log('Trade and Summary checks passed.');
 `, ctx);

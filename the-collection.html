@@ -757,6 +757,15 @@ body.view-mode .ubar-wrap,body.view-mode .chips,body.view-mode .results-note{dis
 .summary-bar-row span{overflow-wrap:anywhere}
 .summary-bar-track{height:9px;background:var(--np-mist);border-radius:8px;overflow:hidden}
 .summary-bar-fill{height:100%;background:var(--np-main);border-radius:8px}
+.summary-color-family summary{cursor:pointer}
+.summary-color-family summary .summary-bar-row{display:inline-grid;vertical-align:middle;width:calc(100% - 1.25em)}
+.summary-color-name{display:flex;align-items:center;gap:6px;min-width:0}
+.summary-color-swatch{width:10px;height:10px;border:1px solid #0002;border-radius:50%;flex:none;background:var(--family-color)}
+.summary-color-family .summary-bar-fill{background:var(--family-color)}
+.summary-color-family dl{margin:0 0 10px 1.25em;font-size:.78rem}
+.summary-color-family dl div{display:flex;justify-content:space-between;gap:10px;padding:4px 0}
+.summary-color-family dt{min-width:0;overflow-wrap:anywhere}
+.summary-color-family dd{margin:0;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.summary-grid{grid-template-columns:1fr}.summary-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:340px){.summary-metrics{grid-template-columns:1fr}}
 .tab-bar{grid-template-columns:repeat(7,minmax(0,1fr))}
@@ -2057,6 +2066,46 @@ function summaryGroups(records, labelFor) {
   return [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
 }
 
+const COLOR_FAMILIES = [
+  ['Black', '#504a50', /\b(black|noir)\b/],
+  ['Gray', '#827d87', /\b(gray|grey|graphite|charcoal|slate|silver|pebble)\b/],
+  ['White & Cream', '#d8cbb0', /\b(white|cream|chalk|ivory|ecru|off-white)\b/],
+  ['Brown & Tan', '#96725d', /\b(brown|tan|camel|camal|cognac|coffee|fauve|mahogany|maple|oak|pecan|redwood|saddle|sandstone|taupe|toffee|driftwood|chocolate|beige)\b/],
+  ['Blue', '#62748b', /\b(blue|bleu|navy|indigo|cobalt|denim)\b/],
+  ['Green', '#758369', /\b(green|olive|sage|forest|emerald|mint)\b/],
+  ['Red & Burgundy', '#a16770', /\b(red|burgundy|bordeaux|cherry|merlot|oxblood|wine|crimson|scarlet)\b/],
+  ['Pink', '#b68194', /\b(pink|rose|blush|fuchsia)\b/],
+  ['Purple', '#887398', /\b(purple|plum|lavender|violet|lilac|aubergine)\b/],
+  ['Orange & Yellow', '#bd914f', /\b(orange|yellow|coral|honey|saffron|mustard|gold|tangerine)\b/],
+  ['Multicolor', '#887c8e'],
+  ['Other', '#9b8992'],
+  ['Not Recorded', '#c2aeb9']
+];
+
+function collectionColorFamily(color) {
+  const name = String(color ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+  if (!name) return 'Not Recorded';
+  if (/\b(multi(?:color(?:ed)?|colour(?:ed)?)?|colorblock(?:ed)?|colourblock(?:ed)?|rainbow)\b/.test(name)) return 'Multicolor';
+  const families = COLOR_FAMILIES.filter(([, , pattern]) => pattern?.test(name));
+  if (families.length > 1) return 'Multicolor';
+  return families[0]?.[0] || 'Other';
+}
+
+function renderColorFamilies(rows) {
+  if (!rows.length) return '<p class="summary-note">No records yet.</p>';
+  const max = rows[0][1].length;
+  return rows.map(([family, group]) => {
+    const color = COLOR_FAMILIES.find(([label]) => label === family)[1];
+    const names = summaryGroups(group, item => String(item.color ?? '').trim() || 'Not Recorded');
+    return '<details class="summary-color-family" style="--family-color:' + color + '">' +
+      '<summary><span class="summary-bar-row"><span class="summary-color-name"><span class="summary-color-swatch" aria-hidden="true"></span>' +
+      esc(family) + '</span><span class="summary-bar-track" aria-hidden="true"><span class="summary-bar-fill" style="display:block;width:' +
+      (group.length / max * 100) + '%"></span></span><span>' + group.length + '</span></span></summary><dl>' +
+      names.map(([name, records]) => '<div><dt>' + esc(name) + '</dt><dd>' + records.length + '</dd></div>').join('') +
+      '</dl></details>';
+  }).join('');
+}
+
 function collectionSummary(records, sessions, year = localISO(new Date()).slice(0, 4)) {
   const owned = records.filter(inventoryEligible);
   const wishlist = records.filter(item => item.status === 'wishlist');
@@ -2075,7 +2124,7 @@ function collectionSummary(records, sessions, year = localISO(new Date()).slice(
     preownedCount: owned.filter(item => item.purchaseType === 'preowned').length,
     category: summaryGroups(owned, item => item.category),
     brand: summaryGroups(owned, item => canonicalBrand(item.brand)),
-    color: summaryGroups(owned, item => item.color),
+    color: summaryGroups(owned, item => collectionColorFamily(item.color)),
     wishlist: [wishlist.length, summaryAmount(wishlist, item => numOrNull(item.price))],
     listed: [listed.length, summaryAmount(listed, item => numOrNull(item.price))],
     allSales: salesTotals(sales),
@@ -2125,7 +2174,7 @@ function renderSummary() {
       ['Listed Asking Price', s.listed[0], summaryAmountLabel(s.listed[1])]
     ])) +
     panel('Collection by Brand', bars(s.brand, group => group.length, group => group.length)) +
-    panel('Collection by Color', bars(s.color, group => group.length, group => group.length)) +
+    panel('Collection by Color Family', renderColorFamilies(s.color)) +
     panel('Purchase Cost by Brand', bars(s.brand, group => summaryAmount(group, costUSD).value ?? 0,
       group => summaryAmountLabel(summaryAmount(group, costUSD)))) +
     panel('Sales', table(['Period', 'Sales', 'Proceeds', 'Profit / loss'], [
