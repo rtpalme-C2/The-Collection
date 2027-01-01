@@ -27,6 +27,14 @@ If GitHub has changed since the local baseline, download a backup of local edits
 **Back up & reload** downloads the current JSON, asks you to confirm that you saved it, and replaces this browser’s inventory only after a successful GitHub read. **Restore a backup file** requires a fresh GitHub revision and a backup of the current inventory. It puts the validated replacement through the same revision and record-count safeguards as other edits. Keep independent copies of important exports. JSON backups contain image URLs, which reference the original Cloudinary assets.
 
 
+## Summary and Trades
+
+Summary opens first and totals the full inventory. Current ownership includes listed bags and excludes sold, returned and traded-away bags. Amounts show how many prices are unknown. Sales proceeds and profit use sold records, with all-time and current-year views.
+
+Open **Trades** to start from an owned or listed bag. Create the incoming bag there or select an existing Wishlist entry. Save a pending trade to reserve the incoming Wishlist item where applicable. Completing the trade moves the outgoing bag to trade history and adds the incoming bag to Collection with the carried purchase cost. Cancelling releases any reservation and preserves the transaction. A direct incoming bag stays attached to the transaction until completion.
+
+Existing trade links remain on the outgoing record. A cancelled transaction is retained in `cancelledTrades` if a later transaction uses the same outgoing bag. The inventory envelope remains version 2.
+
 ## Physical inventory
 Open the Inventory tab to start a dated count, pause/resume, or review finished sessions.
 Locations are numbered top to bottom facing the cabinets: L1–L5, C1–C3,

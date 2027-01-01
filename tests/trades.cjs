@@ -1,20 +1,65 @@
-const fs=require('fs'),vm=require('vm'),assert=require('assert');
-const html=fs.readFileSync(require('path').join(__dirname, '..', 'the-collection.html'),'utf8');const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
-const fields={};const document={addEventListener(){},getElementById(id){return fields[id]||(fields[id]={value:'',innerHTML:''})}};
-const ctx=vm.createContext({document,console,URLSearchParams,window:{addEventListener(){},location:{search:''}},location:{search:''},localStorage:{getItem(){return null}},setTimeout(){},clearTimeout(){}});vm.runInContext(script,ctx);
+const fs = require('node:fs');
+const vm = require('node:vm');
+const html = fs.readFileSync(require('node:path').join(__dirname, '..', 'the-collection.html'), 'utf8');
+const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const document = {addEventListener() {}};
+const ctx = vm.createContext({document, console, URLSearchParams,
+  window: {addEventListener() {}, location: {search: ''}}, confirm: () => true});
+vm.runInContext(script, ctx);
 vm.runInContext(`
-function check(v,m){if(!v)throw Error(m)}
-function set(k,v){document.getElementById('f-trade-'+k).value=String(v)}
-function defaults(){set('state','pending');set('incoming','b');set('date','2026-11-01');set('added',0);set('received',0);set('fees',0);set('value','');set('notes','Even trade')}
-items=[{id:'a',name:'Mott',status:'stash',cost:300,images:['original.jpg']},{id:'b',name:'Empire',status:'wishlist'}];defaults();
-let data={...items[0]};check(prepareTrade('a',data)===null,'pending');Object.assign(items[0],data);check(items[1].status==='wishlist','pending not owned');
-let rejected=false;try{prepareTrade('b',{...items[1],status:'stash'})}catch(e){rejected=true}check(rejected,'reserved incoming protected');
-set('state','completed');data={...items[0]};let apply=prepareTrade('a',data);Object.assign(items[0],data);apply();
-check(items[0].status==='traded'&&items[1].status==='stash','completed statuses');check(items[1].cost===300,'carried cost');check(items[0].images[0]==='original.jpg'&&items[0].cost===300,'history');check(items[0].trade.cashAdded===0,'even trade');check(tabOf('traded')==='trades','tab');
-check(JSON.parse(JSON.stringify(items))[0].trade.incomingId==='b','JSON persistence');currentTab='trades';renderStats([items[0]]);check(!document.getElementById('stats-row').innerHTML.includes('revenue'),'not sale revenue');check(tradeSummary(items[1]).includes('from Mott'),'incoming history');
-items=[{id:'a',name:'Outgoing',status:'stash',cost:null},{id:'b',name:'Incoming',status:'wishlist'}];defaults();set('state','completed');set('added',50);set('fees',12);data={...items[0]};prepareTrade('a',data);check(data.trade.incomingCostUSD===null,'unknown cost');
-data={...items[0],cost:200,costCurrency:'EUR',costUSD:220};prepareTrade('a',data);check(data.trade.incomingCostUSD===282,'foreign cost');set('received',20);data={...items[0],cost:100};prepareTrade('a',data);check(data.trade.incomingCostUSD===142,'cash received');
-set('added',-1);rejected=false;try{prepareTrade('a',data)}catch(e){rejected=true}check(rejected,'negative rejected');
-items[0].trade={id:'t',status:'pending',incomingId:'b'};set('state','cancelled');data={...items[0]};prepareTrade('a',data);check(data.trade.status==='cancelled','cancellation');
-console.log('12 trade logic checks passed');
-`,ctx);
+function check(value, message) { if (!value) throw Error(message); }
+function rejects(action, message) {
+  let rejected = false;
+  try { action(); } catch (error) { rejected = true; }
+  check(rejected, message);
+}
+scheduleSave = render = () => {};
+const terms = {status:'pending', incomingId:'b', date:'2026-11-01',
+  cashAdded:0, cashReceived:0, fees:0, agreedValue:'', notes:'Even trade'};
+items = [{id:'a', name:'Outgoing', status:'stash', cost:300, images:['original.jpg']},
+         {id:'b', name:'Incoming', status:'wishlist'}];
+applyTrade(prepareTrade('a', terms));
+check(items[1].status === 'wishlist', 'pending preserves ownership');
+rejects(() => validateTradeItemStatus('b','stash'), 'reserved wishlist protected');
+rejects(() => validateTradeItemStatus('a','sold'), 'pending outgoing protected');
+applyTrade(prepareTrade('a', {...terms, status:'completed'}));
+check(items[0].status === 'traded' && items[1].status === 'stash', 'completed statuses');
+check(items[1].cost === 300 && items[0].cost === 300, 'carried and original cost');
+check(items[0].images[0] === 'original.jpg', 'outgoing image retained');
+check(tradeSummary(items[1]).includes('from Outgoing'), 'incoming history');
+check(JSON.parse(JSON.stringify(items))[0].trade.incomingId === 'b', 'JSON links round trip');
+rejects(() => validateTradeItemStatus('a','stash'), 'completed outgoing protected');
+
+items = [{id:'a',name:'Listed',status:'active',cost:200,costCurrency:'EUR',costUSD:220}];
+const direct = {...terms,incomingId:'',incomingDraft:{name:'Direct',images:['https://example.com/direct.jpg']},
+  cashAdded:50,cashReceived:20,fees:12,agreedValue:280};
+applyTrade(prepareTrade('a',direct));
+const originalId = items[0].trade.id;
+check(items.length === 1 && items[0].status === 'active', 'direct pending stays in trade');
+check(items[0].trade.incomingCostUSD === 262, 'cash and foreign basis');
+cancelTrade('a');
+check(items[0].status === 'active' && items[0].trade.status === 'cancelled', 'cancel preserves listing');
+rejects(() => prepareTrade('a',{...direct,cashAdded:-1}), 'rejects negative amounts');
+rejects(() => prepareTrade('a',{...direct,status:'completed',date:''}), 'completion needs a date');
+applyTrade(prepareTrade('a',{...direct,status:'completed'}));
+const [incoming,outgoing] = items;
+check(outgoing.cancelledTrades[0].id === originalId && outgoing.trade.id !== originalId, 'cancelled history preserved');
+check(incoming.name === 'Direct' && incoming.cost === 262 && incoming.acquisitionTradeId === outgoing.trade.id, 'direct completion');
+check(incoming.images[0] === 'https://example.com/direct.jpg', 'direct photo retained');
+check(carriedTradeCost({cost:null},outgoing.trade) === null, 'unknown basis stays unknown');
+check(tradeTransactions().length === 2, 'history includes both transactions');
+
+items.push({id:'listed',name:'Listing',status:'hold',price:500},
+  {id:'sold',name:'Sold',status:'sold',cost:200,soldPrice:250,soldDate:'2027-01-01'},
+  {id:'old',name:'Old sale',status:'sold',cost:null,soldPrice:100,soldDate:'2026-01-01'},
+  {id:'ret',name:'Return',status:'returned',cost:900},
+  {id:'wish',name:'Wish',status:'wishlist',price:150});
+filterBrand = 'unrelated';
+const summary = collectionSummary(items,[], '2027');
+check(summary.owned === 2 && summary.cost.value === 262 && summary.cost.unknown === 1, 'owned and unknown cost');
+check(summary.listed[1].value === 500 && summary.wishlist[1].value === 150, 'budget and asking');
+check(summary.allSales[1].value === 350 && summary.allSales[2].unknown === 1, 'sales and unknown profit');
+check(summary.yearSales[0] === 1 && summary.yearSales[2].value === 50, 'year sales and profit');
+check(summary.completedTrades === 1 && summary.pendingTrades === 0, 'summary includes completed trades');
+console.log('Trade and Summary checks passed.');
+`, ctx);

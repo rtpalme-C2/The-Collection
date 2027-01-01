@@ -732,6 +732,35 @@ body.view-mode .ubar-wrap,body.view-mode .chips,body.view-mode .results-note{dis
   cursor: pointer;
 }
 .btn-sync.primary { background: var(--brass); border-color: var(--brass); color: var(--np-deep); }
+#trade-dialog{width:min(620px,calc(100vw - 32px));max-height:90dvh;padding:22px;border:1px solid var(--np-thread);border-radius:14px;background:var(--card-bg);color:var(--ink)}
+#trade-dialog::backdrop{background:#0007}
+#trade-dialog .form-grid[hidden]{display:none}
+#trade-dialog .inventory-controls button{font:inherit;padding:8px 12px;border-radius:20px;border:1px solid var(--np-thread);cursor:pointer}
+#trade-error{color:var(--np-deep)}
+#summary-module{max-width:1320px;margin:0 auto;padding:16px clamp(14px,4vw,42px) 32px}
+.summary-metrics,.summary-grid{display:grid;gap:14px}
+.summary-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:14px}
+.summary-metric,.summary-panel{min-width:0;background:var(--card-bg);border:1px solid var(--np-thread);border-radius:14px;padding:16px}
+.summary-metric span,.summary-note{color:var(--text-dim);font-size:.8rem}
+.summary-metric strong{display:block;margin-top:6px;font-size:clamp(1rem,2.1vw,1.7rem);font-variant-numeric:tabular-nums}
+.summary-panel h2{font-size:1rem;margin:0 0 12px}
+.summary-panel table{table-layout:fixed;border-collapse:collapse;width:100%;font-size:.8rem}
+.sync-panel .sync-actions{flex-wrap:wrap}
+.summary-panel th,.summary-panel td{border-bottom:1px solid var(--np-mist);padding:9px 6px;text-align:left;overflow-wrap:anywhere}
+.summary-panel th:not(:first-child),.summary-panel td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.summary-bar-row{display:grid;grid-template-columns:minmax(74px,1fr) minmax(32px,2fr) auto;gap:10px;align-items:center;margin:10px 0;font-size:.78rem}
+.summary-bar-row span{overflow-wrap:anywhere}
+.summary-bar-track{height:9px;background:var(--np-mist);border-radius:8px;overflow:hidden}
+.summary-bar-fill{height:100%;background:var(--np-main);border-radius:8px}
+@media(max-width:700px){.summary-grid{grid-template-columns:1fr}.summary-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:340px){.summary-metrics{grid-template-columns:1fr}}
+.tab-bar{grid-template-columns:repeat(7,minmax(0,1fr))}
+.tab{min-height:70px;padding:11px}
+.tab-label,.form-field label,.detail-label,.stat-label,.btn-sync,.card-btn{text-transform:none;letter-spacing:normal}
+#sort-label:not(:empty)::before{content:'· ';color:var(--text-dim)}
+@media(max-width:850px){.tab-bar{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:480px){.tab{min-height:56px;padding:7px}.tab-label{font-size:.73rem}.form-grid{grid-template-columns:1fr}}
 </style>
 <style>
 /* Physical inventory */
@@ -773,9 +802,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <div class="hdr-text">
       <div class="hdr-name">The <em>Collection</em></div>
     </div>
+    <button id="sync-chip" class="sync-chip" type="button" aria-label="Synchronization and recovery" aria-expanded="false" aria-controls="sync-panel" onclick="toggleSyncPanel(event)">
+      <span id="sync-dot-chip" class="sync-dot" aria-hidden="true"></span><span id="sync-chip-label">Sync</span>
+    </button>
   </div>
 </header>
-  <div class="sync-bar">
+<div class="sync-panel" id="sync-panel" onclick="event.stopPropagation()">
     <div class="sync-status">
       <div class="sync-dot" id="sync-dot"></div>
       <span id="sync-label">Not connected to GitHub</span>
@@ -791,21 +823,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     </div>
   </div>
 
-<!-- ── SYNC BAR ── -->
-<div class="sync-panel" id="sync-panel" onclick="event.stopPropagation()">
-  <div class="sync-status">
-    <div class="sync-dot" id="sync-dot"></div>
-    <span id="sync-label">Not connected to GitHub</span>
-  </div>
-  <div class="sync-actions">
-    <button class="btn-sync" onclick="downloadBackup()">Download backup</button>
-    <button class="btn-sync" onclick="resetLocalData()">Reset local data</button>
-    <button class="btn-sync" id="btn-disconnect" style="display:none" onclick="disconnectGitHub()">Disconnect</button>
-    <button class="btn-sync primary" id="btn-connect" onclick="openPATModal()">Connect GitHub</button>
-  </div>
-</div>
 
-<!-- Config notice (hidden once keys are set) -->
 <div class="config-notice" id="config-notice"><span>Your collection isn't syncing yet. Connect GitHub to keep it saved across your devices.</span><button class="btn-sync primary" type="button" onclick="openPATModal()">Connect GitHub</button></div>
 
 <div class="tab-bar" id="tab-bar" role="tablist"></div>
@@ -821,12 +839,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
       <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.2"/>
       <line x1="9.5" y1="9.5" x2="13" y2="13" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
     </svg>
-    <input type="text" id="search-input" placeholder="Search name, brand, product code…">
+    <input type="text" id="search-input" aria-label="Search bags" placeholder="Search name, brand, product code…">
   </div>
   <div class="ubar">
     <button class="ubtn" id="filters-btn" type="button" onclick="openCollSheet()">☰ Filters <span class="cnt" id="filter-count" hidden></span></button>
-    <button class="ubtn" id="sort-btn" type="button" onclick="openCollSheet('sort')">⇅ <span id="sort-label">Date acquired</span></button>
-    <button class="ubtn add" id="btn-add" type="button">+ Add Item</button>
+    <button class="ubtn" id="sort-btn" type="button" onclick="openCollSheet('sort')">⇅ Sort <span id="sort-label">Date acquired</span></button>
+    <button class="ubtn add" id="btn-add" type="button">+ Add item</button>
   </div>
 </div>
 
@@ -842,6 +860,36 @@ button:disabled{opacity:.5;cursor:not-allowed}
 </div>
 
 
+<section id="trades-module" class="inventory-module" aria-label="Trades" hidden></section>
+<dialog id="trade-dialog" aria-labelledby="trade-dialog-title">
+  <form id="trade-form" onsubmit="submitTrade(event)">
+    <h2 id="trade-dialog-title">Trade</h2>
+    <div class="form-grid">
+      <div class="form-field"><label for="trade-outgoing">Outgoing bag</label><select id="trade-outgoing" required></select></div>
+      <div class="form-field"><label for="trade-incoming">Incoming bag</label><select id="trade-incoming"></select></div>
+      <div id="trade-new-incoming" class="form-grid" style="grid-column:1/-1">
+        <div class="form-field"><label for="trade-name">Name</label><input id="trade-name"></div>
+        <div class="form-field"><label for="trade-brand">Brand</label><input id="trade-brand"></div>
+        <div class="form-field"><label for="trade-color">Color</label><input id="trade-color"></div>
+        <div class="form-field"><label for="trade-image">Photo URL</label><input id="trade-image" type="url"></div>
+      </div>
+      <div class="form-field"><label for="trade-date">Trade date</label><input type="date" id="trade-date"></div>
+      <div class="form-field"><label for="trade-added">Cash added (USD)</label><input type="number" min="0" step="0.01" id="trade-added"></div>
+      <div class="form-field"><label for="trade-received">Cash received (USD)</label><input type="number" min="0" step="0.01" id="trade-received"></div>
+      <div class="form-field"><label for="trade-fees">Fees paid (USD)</label><input type="number" min="0" step="0.01" id="trade-fees"></div>
+      <div class="form-field"><label for="trade-value">Agreed value (USD)</label><input type="number" min="0" step="0.01" id="trade-value"></div>
+      <div class="form-field"><label for="trade-notes">Notes</label><input id="trade-notes"></div>
+    </div>
+    <p id="trade-carried" aria-live="polite"></p>
+    <p id="trade-error" role="alert"></p>
+    <div class="inventory-controls">
+      <button type="button" onclick="document.getElementById('trade-dialog').close()">Close</button>
+      <button type="submit" value="pending">Save pending</button>
+      <button type="submit" value="completed">Review and complete</button>
+    </div>
+  </form>
+</dialog>
+<section id="summary-module" aria-label="Summary" hidden></section>
 <section id="inventory-module" class="inventory-module" aria-label="Physical inventory" hidden></section>
 <dialog id="inventory-discovery">
 <form id="inventory-discovery-form" onsubmit="inventorySaveDiscovery(event)">
@@ -883,7 +931,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
               <option value="active">Active</option>
               <option value="hold">Hold / Pending</option>
               <option value="sold">Sold</option>
-              <option value="traded" disabled>Traded (complete through Trade section)</option>
+              <option value="traded" disabled>Traded (complete through Trades)</option>
               <option value="stash">Collection</option>
               <option value="returned">Returned</option>
               <option value="wishlist">Wishlist</option>
@@ -1016,20 +1064,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
       </div>
 
       <div class="form-section" id="trade-section">
-        <div class="form-section-label">Trade</div>
-        <p id="trade-history" style="font-size:.8rem"></p>
-        <p style="font-size:.8rem">To arrange a trade, first add the incoming bag to Wishlist. Its photos and details stay with that record. Complete only after both bags have been received.</p>
-        <div class="form-grid" id="trade-fields">
-          <div class="form-field"><label for="f-trade-state">Trade status</label><select id="f-trade-state"><option value="">No trade</option><option value="pending">Pending</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></div>
-          <div class="form-field"><label for="f-trade-incoming">Incoming bag (Wishlist)</label><select id="f-trade-incoming"></select></div>
-          <div class="form-field"><label for="f-trade-date">Trade date</label><input type="date" id="f-trade-date"></div>
-          <div class="form-field"><label for="f-trade-added">Cash added (USD)</label><input type="number" min="0" step="0.01" id="f-trade-added" value="0"></div>
-          <div class="form-field"><label for="f-trade-received">Cash received (USD)</label><input type="number" min="0" step="0.01" id="f-trade-received" value="0"></div>
-          <div class="form-field"><label for="f-trade-fees">Shipping / fees paid (USD)</label><input type="number" min="0" step="0.01" id="f-trade-fees" value="0"></div>
-          <div class="form-field"><label for="f-trade-value">Agreed trade value (USD, optional)</label><input type="number" min="0" step="0.01" id="f-trade-value"></div>
-          <div class="form-field"><label for="f-trade-notes">Trade notes</label><input type="text" id="f-trade-notes"></div>
-        </div>
-        <p style="font-size:.8rem">Incoming recorded cost carries forward the outgoing USD cost, plus cash added and fees, minus cash received (minimum $0). Unknown outgoing cost stays unknown. Trade value is separate from spending. Completed trade terms are retained as history.</p>
+        <h3>Trade history</h3>
+        <p id="trade-history"></p>
+        <button type="button" id="item-start-trade" class="btn-sync" onclick="startTradeFromItem()">Start trade</button>
       </div>
 
       <!-- Pricing -->
@@ -1214,7 +1251,7 @@ function discardInventoryDrafts() {
 function refreshBlocked() {
   const modal = document.getElementById('modal-overlay');
   const discovery = document.getElementById('inventory-discovery');
-  return !!(modal && modal.classList.contains?.('open') || discovery && discovery.open || inventoryDrafts.size);
+  return !!(modal && modal.classList.contains?.('open') || discovery && discovery.open || document.getElementById('trade-dialog')?.open || inventoryDrafts.size);
 }
 function requestRefresh() {
   if (configOk() && !document.hidden && !refreshBlocked() && !pendingRead && !pendingSave && !externalCacheChange) return syncFromGitHub();
@@ -1306,8 +1343,8 @@ function setSyncStatus(state, label) {
   const chip = document.getElementById('sync-chip');
   if (chip) chip.title = label;
   const btnD = document.getElementById('btn-disconnect'), btnC = document.getElementById('btn-connect');
-  if (btnD) btnD.style.display = (state === 'connected') ? '' : 'none';
-  if (btnC) btnC.style.display = (state === 'connected') ? 'none' : '';
+  if (btnD) btnD.style.display = configOk() ? '' : 'none';
+  if (btnC) btnC.style.display = configOk() ? 'none' : '';
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -1648,19 +1685,19 @@ const RETURN_REASONS = ['Condition not as described', 'Authenticity concern', 'C
 
 // ── TABS ───────────────────────────────────────────────────────────────────
 const TAB_DEFS = [
+  { id:'summary', label:'Summary', statuses:[], newStatus:'stash', empty:[] },
   { id:'collection', label:'Collection', statuses:['stash','returned'],       newStatus:'stash',
     empty:['Your collection is empty', 'Tap + Add Item to add a piece you own and keep.'] },
   { id:'wishlist',   label:'Wishlist',   statuses:['wishlist'],              newStatus:'wishlist',
     empty:['Your wishlist is empty', "Tap + Add Item to save a piece you'd like to find."] },
   { id:'forsale',    label:'Listed',     statuses:['draft','active','hold'], newStatus:'draft',
     empty:['Nothing listed yet', 'Add a piece and set it to Draft or Active.'] },
-  { id:'trades', label:'Traded', statuses:['traded'], newStatus:'stash', empty:['No completed trades yet', 'Arrange a trade from an existing bag’s Trade section.'] },
+  { id:'trades', label:'Trades', statuses:['traded'], newStatus:'stash', empty:['No completed trades yet', 'Start a trade with an owned or listed bag.'] },
   { id:'sold',       label:'Sold',       statuses:['sold'],                  newStatus:'sold',
     empty:['No sold pieces yet', 'Pieces you mark as Sold appear here.'] }
 ];
-let currentTab = 'collection';
+let currentTab = 'summary';
 let tabChosen  = false;
-// The app always opens on Collection.
 
 function tabOf(status) {
   const st = status || 'draft';
@@ -1669,14 +1706,6 @@ function tabOf(status) {
 }
 function tabLabel(id) { const t = TAB_DEFS.find(function(d) { return d.id === id; }); return t ? t.label : id; }
 function rememberTab() { tabChosen = true; }
-
-// Kept for structure: the app always opens on Collection, so there is nothing to pick.
-function autoPickTab() {
-  return;
-  const order = ['collection', 'forsale', 'wishlist', 'sold'];
-  const t = order.find(function(id) { return items.some(function(i) { return tabOf(i.status) === id; }); });
-  if (t) currentTab = t;
-}
 
 // Filters that don't apply to a tab are cleared, so nothing is silently hidden.
 function resetInapplicableFilters() {
@@ -1705,7 +1734,7 @@ function renderTabs() {
   el.innerHTML = TAB_DEFS.map(function(d) {
     const n = items.filter(function(i) { return tabOf(i.status) === d.id && i.status !== 'returned'; }).length;
     return '<button class="tab' + (d.id === currentTab ? ' active' : '') + '" role="tab" aria-selected="' + (d.id === currentTab) +
-      '" onclick="setTab(\'' + d.id + '\')">' + '<span class="tab-label">' + d.label + '</span><strong class="tab-count">' + n + '</strong></button>';
+      '" onclick="setTab(\'' + d.id + '\')">' + '<span class="tab-label">' + d.label + '</span><strong class="tab-count">' + (d.id === 'summary' ? items.filter(inventoryEligible).length : d.id === 'trades' ? tradeTransactions().length : n) + '</strong></button>';
   }).join('') + '<button class="tab' + (currentTab === 'inventory' ? ' active' : '') + '" role="tab" aria-selected="' + (currentTab === 'inventory') + '" onclick="setTab(\'inventory\')"><span class="tab-label">Inventory</span><strong class="tab-count">' + items.filter(inventoryEligible).length + '</strong></button>';
 }
 function updateFilterUI() {
@@ -1734,7 +1763,8 @@ function clearFilters() {
   renderGrid();
 }
 function closePopovers() {
-  const b = document.getElementById('sync-panel');  if (b) b.classList.remove('open');
+  document.getElementById('sync-panel')?.classList.remove('open');
+  document.getElementById('sync-chip')?.setAttribute('aria-expanded', 'false');
 }
 function toggleSyncPanel(e) {
   e.stopPropagation();
@@ -1746,6 +1776,7 @@ function toggleSyncPanel(e) {
   panel.style.top   = (r.bottom + window.scrollY + 8) + 'px';
   panel.style.right = Math.max(8, document.documentElement.clientWidth - r.right) + 'px';
   panel.classList.add('open');
+  document.getElementById('sync-chip').setAttribute('aria-expanded', 'true');
 }
 document.addEventListener('click', closePopovers);
 
@@ -1873,7 +1904,6 @@ function migrateItems() {
     if (/reloved/i.test(it.name || '') && !/reloved/i.test(notes)) notes = (notes ? notes + ' ' : '') + 'Coach (Re)Loved: previously owned, restored by Coach.';
     it.conditionGrade = grade;
     it.condition = notes;
-    if (it.status !== 'wishlist' && !it.purchaseType) it.purchaseType = 'new';
     changed = true;
   });
   return changed;
@@ -1984,15 +2014,117 @@ const IS_VIEW_MODE = new URLSearchParams(window.location.search).has('view');
 
 function render() {
   const inventoryOpen = currentTab === 'inventory';
+  const summaryOpen = currentTab === 'summary';
+  const tradesOpen = currentTab === 'trades';
+  document.getElementById('trades-module').hidden = !tradesOpen;
+  document.getElementById('summary-module').hidden = !summaryOpen;
   document.getElementById('inventory-module').hidden = !inventoryOpen;
-  ['.ubar-wrap','.items-wrap','#stats-row','#chips','#results-note'].forEach(selector=>{const el=document.querySelector(selector);if(el)el.hidden=inventoryOpen;});
+  ['.ubar-wrap','.items-wrap','#stats-row','#chips','#results-note'].forEach(selector=>{const el=document.querySelector(selector);if(el)el.hidden=inventoryOpen || summaryOpen || tradesOpen;});
   if(inventoryOpen){renderTabs();renderInventory();return;}
-  autoPickTab();
+  if(tradesOpen){renderTabs();renderTrades();return;}
+  if(summaryOpen){renderTabs();renderSummary();return;}
   refreshCategoryFilter();
   refreshFilterOptions();
   renderTabs();
   renderSortUI();
   renderGrid();
+}
+
+function summaryAmount(records, valueFor) {
+  const known = records.map(valueFor).filter(Number.isFinite);
+  return {
+    value: known.length ? known.reduce((total, value) => total + value, 0) : null,
+    unknown: records.length - known.length
+  };
+}
+
+function summaryAmountLabel(amount) {
+  const value = amount.value === null ? '—' : fmt(amount.value);
+  return value + (amount.unknown ? ' · ' + amount.unknown + ' unknown' : '');
+}
+
+function summaryGroups(records, labelFor) {
+  const groups = new Map();
+  for (const record of records) {
+    const label = String(labelFor(record) ?? '').trim() || 'Unspecified';
+    if (!groups.has(label)) groups.set(label, []);
+    groups.get(label).push(record);
+  }
+  return [...groups].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+}
+
+function collectionSummary(records, sessions, year = localISO(new Date()).slice(0, 4)) {
+  const owned = records.filter(inventoryEligible);
+  const wishlist = records.filter(item => item.status === 'wishlist');
+  const listed = records.filter(item => ['draft', 'active', 'hold'].includes(item.status));
+  const sales = records.filter(item => item.status === 'sold');
+  const profit = item => {
+    const price = numOrNull(item.soldPrice), cost = costUSD(item);
+    return price === null || cost === null ? null : price - cost;
+  };
+  const salesTotals = group => [group.length, summaryAmount(group, item => numOrNull(item.soldPrice)), summaryAmount(group, profit)];
+  const trades = tradeTransactions(records).map(entry => entry.trade);
+  return {
+    owned: owned.length,
+    cost: summaryAmount(owned, costUSD),
+    newCount: owned.filter(item => item.purchaseType === 'new').length,
+    preownedCount: owned.filter(item => item.purchaseType === 'preowned').length,
+    category: summaryGroups(owned, item => item.category),
+    brand: summaryGroups(owned, item => canonicalBrand(item.brand)),
+    color: summaryGroups(owned, item => item.color),
+    wishlist: [wishlist.length, summaryAmount(wishlist, item => numOrNull(item.price))],
+    listed: [listed.length, summaryAmount(listed, item => numOrNull(item.price))],
+    allSales: salesTotals(sales),
+    yearSales: salesTotals(sales.filter(item => yearOf(item.soldDate) === year)),
+    year,
+    pendingTrades: trades.filter(trade => trade.status === 'pending').length,
+    completedTrades: trades.filter(trade => trade.status === 'completed').length,
+    unassigned: owned.filter(item => !item.locationId).length,
+    lastSession: [...sessions].sort((a, b) => b.date.localeCompare(a.date) || b.startedAt.localeCompare(a.startedAt))[0]
+  };
+}
+
+function renderSummary() {
+  const s = collectionSummary(items, inventoryState.sessions);
+  const table = (headers, rows) => '<table><thead><tr>' +
+    headers.map(label => '<th scope="col">' + esc(label) + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(row => '<tr><th scope="row">' + esc(row[0]) + '</th>' +
+      row.slice(1).map(value => '<td>' + esc(value) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+  const panel = (label, html) => '<section class="summary-panel"><h2>' + esc(label) + '</h2>' + html + '</section>';
+  const bars = (rows, valueFor, labelFor) => {
+    const max = Math.max(1, ...rows.map(([, group]) => valueFor(group)));
+    return rows.length ? rows.map(([label, group]) => '<div class="summary-bar-row"><span>' + esc(label) +
+      '</span><div class="summary-bar-track" aria-hidden="true"><div class="summary-bar-fill" style="width:' +
+      (Math.max(0, valueFor(group)) / max * 100) + '%"></div></div><span>' + esc(labelFor(group)) + '</span></div>').join('')
+      : '<p class="summary-note">No records yet.</p>';
+  };
+  const metrics = [
+    ['Owned pieces', s.owned], ['Total purchase cost', summaryAmountLabel(s.cost)],
+    ['New / pre-owned', s.newCount + ' / ' + s.preownedCount + (s.owned > s.newCount + s.preownedCount ? ' · ' + (s.owned - s.newCount - s.preownedCount) + ' unknown' : '')],
+    ['Wishlist pieces', s.wishlist[0]], ['Listed pieces', s.listed[0]], ['Pending trades', s.pendingTrades]
+  ];
+  const progress = s.lastSession ? inventoryProgress(s.lastSession) : null;
+  const inventoryRows = [['Unassigned locations', s.unassigned], ['Last session', s.lastSession?.date || 'No sessions yet']];
+  if (progress) inventoryRows.push(['Verified', progress.verified], ['Not checked', progress.unchecked], ['Not found', progress.missing]);
+  document.getElementById('summary-module').innerHTML =
+    '<div class="summary-metrics">' + metrics.map(([label, value]) => '<div class="summary-metric"><span>' + esc(label) +
+      '</span><strong>' + esc(value) + '</strong></div>').join('') + '</div><div class="summary-grid">' +
+    panel('Collection by category', table(['Category', 'Pieces', 'Purchase cost'], s.category.map(([label, group]) =>
+      [label, group.length, summaryAmountLabel(summaryAmount(group, costUSD))]))) +
+    panel('Wishlist and listings', table(['Page', 'Pieces', 'Amount'], [
+      ['Wishlist budget', s.wishlist[0], summaryAmountLabel(s.wishlist[1])],
+      ['Listed asking price', s.listed[0], summaryAmountLabel(s.listed[1])]
+    ])) +
+    panel('Collection by brand', bars(s.brand, group => group.length, group => group.length)) +
+    panel('Collection by color', bars(s.color, group => group.length, group => group.length)) +
+    panel('Purchase cost by brand', bars(s.brand, group => summaryAmount(group, costUSD).value ?? 0,
+      group => summaryAmountLabel(summaryAmount(group, costUSD)))) +
+    panel('Sales', table(['Period', 'Sales', 'Proceeds', 'Profit / loss'], [
+      ['All time', s.allSales[0], summaryAmountLabel(s.allSales[1]), summaryAmountLabel(s.allSales[2])],
+      [s.year, s.yearSales[0], summaryAmountLabel(s.yearSales[1]), summaryAmountLabel(s.yearSales[2])]
+    ])) +
+    panel('Trades', table(['Status', 'Transactions'], [['Pending', s.pendingTrades], ['Completed', s.completedTrades]])) +
+    panel('Physical inventory', table(['Measure', 'Result'], inventoryRows)) + '</div>';
 }
 
 function renderStats(list) {
@@ -2484,8 +2616,8 @@ function saveItem() {
     images: pendingImages,
   };
 
-  let tradeUpdate;
-  try { tradeUpdate = prepareTrade(editingId, data); } catch (e) { showToast(e.message, true); return; }
+  try { validateTradeItemStatus(editingId, data.status); }
+  catch (e) { showToast(e.message, true); return; }
   if (editingId) {
     const idx = items.findIndex(i => i.id === editingId);
     if (idx >= 0) items[idx] = { ...items[idx], ...data };
@@ -2493,7 +2625,6 @@ function saveItem() {
     items.unshift({ id: newId(), ...data });
   }
 
-  if (tradeUpdate) tradeUpdate();
   inventoryIncludeOwned();
   const wasEdit = !!editingId;
   const dest    = tabOf(data.status);
@@ -2508,7 +2639,7 @@ function saveItem() {
 function deleteItem() {
   if(dataLocked){lockedNotice('data is read-only');return;}
   if (!editingId) return;
-  if (items.some(i => (i.trade && i.trade.incomingId === editingId) || (i.id === editingId && i.trade))) { showToast('Trade history links this item. Keep it to preserve the exchange.', true); return; }
+  if (items.some(i => (i.trade && i.trade.incomingId === editingId) || (i.id === editingId && (i.trade || i.cancelledTrades?.length)) || i.cancelledTrades?.some(trade => trade.incomingId === editingId))) { showToast('Trade history links this item. Keep it to preserve the exchange.', true); return; }
   if (inventoryState.sessions.some(s=>s.expectedIds.includes(editingId))) { showToast('Inventory history links this item. Keep the record to preserve its checks.', true); return; }
   if (!confirm('Delete this item? This cannot be undone.')) return;
   items = items.filter(i => i.id !== editingId);
@@ -2562,74 +2693,185 @@ function tradeSummary(item) {
   const origin = !item.trade && items.find(i => i.trade && i.trade.id === item.acquisitionTradeId);
   const t = item.trade || (origin && origin.trade);
   if (!t) return '';
-  const other = origin || items.find(i => i.id === t.incomingId);
+  const other = origin || items.find(i => i.id === t.incomingId) || t.incomingDraft;
   return t.status + ' · ' + (origin ? 'from ' : 'for ') + (other ? other.name : 'linked bag') +
     ' · cash added ' + fmt(t.cashAdded) + ' · cash received ' + fmt(t.cashReceived) +
     ' · fees ' + fmt(t.fees) + (t.date ? ' · ' + fmtDate(t.date) : '');
 }
 function populateTradeForm(item) {
-  const t = item && item.trade;
-  document.getElementById('trade-section').style.display = item ? '' : 'none';
+  const eligible = item && inventoryEligible(item) && !dataLocked;
+  document.getElementById('trade-section').style.display = item && (eligible || item.trade || item.acquisitionTradeId) ? '' : 'none';
   document.getElementById('trade-history').textContent = item ? tradeSummary(item) : '';
-  const locked = t && t.status === 'completed';
-  document.querySelectorAll('#trade-fields input, #trade-fields select').forEach(el => el.disabled = !!locked);
-  const sel = document.getElementById('f-trade-incoming');
-  sel.innerHTML = '<option value="">Select incoming bag</option>' + items.filter(i => i.id !== (item && item.id) &&
-    (i.status === 'wishlist' || (t && i.id === t.incomingId))).map(i => '<option value="' + esc(i.id) + '">' + esc(i.name) + '</option>').join('');
-  const fields = {state: 'status', incoming: 'incomingId', date: 'date', added: 'cashAdded', received: 'cashReceived', fees: 'fees', value: 'agreedValue', notes: 'notes'};
-  Object.keys(fields).forEach(k => document.getElementById('f-trade-' + k).value = t ? (t[fields[k]] ?? '') : (['added','received','fees'].includes(k) ? 0 : ''));
+  document.getElementById('item-start-trade').hidden = !eligible;
 }
-function prepareTrade(id, data) {
-  if (!id) return null;
-  const outgoing = items.find(i => i.id === id);
-  if (!outgoing) throw new Error('Outgoing bag was not found.');
-  const old = outgoing.trade;
-  if (old && old.status === 'completed') {
-    if (data.status !== 'traded') throw new Error('Keep the completed outgoing bag marked Traded.');
-    return null;
-  }
-  // A wishlist bag reserved by another pending trade cannot be sold, returned or acquired early.
-  const reservation = items.find(i => i.id !== id && i.trade && i.trade.status === 'pending' && i.trade.incomingId === id);
-  if (reservation && data.status !== 'wishlist') throw new Error('Complete or cancel the pending trade from ' + reservation.name + ' first.');
-  const state = document.getElementById('f-trade-state').value;
-  if (old && old.status === 'pending' && !state) throw new Error('Choose Cancelled to release this pending trade.');
-  if (!state) {
-    if (data.status === 'traded') throw new Error('Complete a trade through the Trade section.');
-    return null;
-  }
-  if (state === 'cancelled') {
-    if (!old) throw new Error('There is no trade to cancel.');
-    data.trade = {...old, status: 'cancelled'};
-    return null;
-  }
-  if (!['stash','draft','active','hold'].includes(data.status)) throw new Error('Trade an owned or listed bag.');
-  const incomingId = document.getElementById('f-trade-incoming').value;
-  const incoming = items.find(i => i.id === incomingId);
-  if (!incoming || incomingId === id || incoming.status !== 'wishlist') throw new Error('Select a different bag from Wishlist.');
-  if (incoming.trade && incoming.trade.status === 'pending') throw new Error('Incoming bag already has a pending trade.');
-  if (items.some(i => i.id !== id && i.trade && i.trade.status === 'pending' && i.trade.incomingId === incomingId)) throw new Error('Incoming bag is already reserved for another trade.');
-  const money = k => {
-    const raw = document.getElementById('f-trade-' + k).value.trim();
-    const n = raw === '' ? 0 : Number(raw);
-    if (!Number.isFinite(n) || n < 0) throw new Error('Trade amounts must be zero or positive numbers.');
-    return Math.round(n * 100) / 100;
+
+function startTradeFromItem() {
+  const id = editingId;
+  closeModal();
+  openTradeDialog(id);
+}
+
+function tradeTransactions(records = items) {
+  return records.flatMap(outgoing => [
+    ...(outgoing.cancelledTrades || []),
+    ...(outgoing.trade ? [outgoing.trade] : [])
+  ].map(trade => ({outgoing, trade})));
+}
+
+function pendingTradeForIncoming(id, excludingId) {
+  return items.find(item => item.id !== excludingId && item.trade?.status === 'pending' && item.trade.incomingId === id);
+}
+
+function validateTradeItemStatus(id, status) {
+  const item = items.find(record => record.id === id);
+  if (!id && status !== 'traded') return;
+  if (item?.trade?.status === 'completed' && status !== 'traded') throw new Error('Keep the completed outgoing bag marked traded.');
+  if (status === 'traded' && item?.trade?.status !== 'completed') throw new Error('Complete a trade in Trades.');
+  if (item?.trade?.status === 'pending' && !inventoryEligible({status})) throw new Error('Complete or cancel this bag’s pending trade first.');
+  if (status !== 'wishlist' && pendingTradeForIncoming(id, id)) throw new Error('This wishlist bag is reserved for a pending trade.');
+}
+
+function tradeMoney(raw) {
+  const value = Number(raw || 0);
+  if (!Number.isFinite(value) || value < 0) throw new Error('Enter zero or positive trade amounts.');
+  return value;
+}
+
+function carriedTradeCost(outgoing, {cashAdded, cashReceived, fees}) {
+  const basis = costUSD(outgoing);
+  return basis === null ? null : Math.max(0, Math.round((basis + cashAdded + fees - cashReceived) * 100) / 100);
+}
+
+function prepareTrade(id, terms) {
+  const outgoing = items.find(item => item.id === id);
+  if (!outgoing || !inventoryEligible(outgoing) || outgoing.trade?.status === 'completed') throw new Error('Select an eligible owned or listed bag.');
+  const previous = outgoing.trade;
+  const pending = previous?.status === 'pending' ? previous : null;
+  const selected = terms.incomingId ? items.find(item => item.id === terms.incomingId) : null;
+  if (terms.incomingId && (!selected || selected.status !== 'wishlist' ||
+      pendingTradeForIncoming(selected.id, id))) throw new Error('Select an available wishlist bag.');
+  const draft = selected ? null : {...pending?.incomingDraft, ...terms.incomingDraft};
+  if (draft && !draft.name?.trim()) throw new Error('Enter a name for the incoming bag.');
+  if (draft?.images?.some(url => !/^https:\/\//i.test(url))) throw new Error('Use an HTTPS photo URL.');
+  if (terms.status === 'completed' && !terms.date) throw new Error('Enter the completed trade date.');
+  const trade = {...pending, ...terms, id: pending?.id || newId(),
+    incomingId: selected?.id || draft.id || newId(),
+    cashAdded: tradeMoney(terms.cashAdded), cashReceived: tradeMoney(terms.cashReceived),
+    fees: tradeMoney(terms.fees), agreedValue: terms.agreedValue === '' ? null : tradeMoney(terms.agreedValue)
   };
-  const date = document.getElementById('f-trade-date').value;
-  if (state === 'completed' && !date) throw new Error('Enter the completed trade date.');
-  const t = {id: old ? old.id : newId(), status: state, incomingId, date,
-    cashAdded: money('added'), cashReceived: money('received'), fees: money('fees'),
-    agreedValue: document.getElementById('f-trade-value').value === '' ? null : money('value'),
-    notes: document.getElementById('f-trade-notes').value.trim()};
-  data.trade = t;
-  if (state !== 'completed') return null;
-  const basis = costUSD(data);
-  t.outgoingCostUSD = basis;
-  t.incomingCostUSD = basis == null ? null : Math.max(0, Math.round((basis + t.cashAdded + t.fees - t.cashReceived) * 100) / 100);
-  data.status = 'traded';
-  return function() {
-    Object.assign(incoming, {status: 'stash', acquired: date, source: 'Trade', acquisitionTradeId: t.id,
-      cost: t.incomingCostUSD, costCurrency: 'USD', costUSD: null});
-  };
+  if (draft) trade.incomingDraft = {...draft, id: trade.incomingId};
+  else delete trade.incomingDraft;
+  trade.outgoingCostUSD = costUSD(outgoing);
+  trade.incomingCostUSD = carriedTradeCost(outgoing, trade);
+  return {outgoing, trade, selected};
+}
+
+function applyTrade({outgoing, trade, selected}) {
+  if (outgoing.trade?.status === 'cancelled') {
+    outgoing.cancelledTrades = [...(outgoing.cancelledTrades || []), outgoing.trade];
+  }
+  if (trade.status === 'completed') {
+    const incoming = selected || {...trade.incomingDraft, category: trade.incomingDraft.category || 'Other', priceHistory: []};
+    Object.assign(incoming, {status:'stash', acquired:trade.date, source:'Trade',
+      acquisitionTradeId:trade.id, cost:trade.incomingCostUSD, costCurrency:'USD', costUSD:null});
+    if (!selected) items.unshift(incoming);
+    outgoing.status = 'traded';
+    delete trade.incomingDraft;
+  }
+  outgoing.trade = trade;
+}
+
+function renderTrades() {
+  const entries = tradeTransactions();
+  document.getElementById('trades-module').innerHTML =
+    '<div class="inventory-heading"><h2>Trades</h2><button type="button" class="ubtn add" onclick="openTradeDialog()"' +
+    (dataLocked ? ' disabled' : '') + '>Start trade</button></div>' +
+    ['pending','completed','cancelled'].map(status => '<section class="summary-panel"><h2>' +
+      status[0].toUpperCase() + status.slice(1) + '</h2>' +
+      (entries.filter(entry => entry.trade.status === status).map(({outgoing, trade}) => {
+        const incoming = items.find(item => item.id === trade.incomingId) || trade.incomingDraft;
+        return '<article class="inventory-session"><strong>' + esc(outgoing.name) + ' → ' + esc(incoming?.name || 'Incoming bag') +
+          '</strong><p>' + esc([trade.date, trade.notes].filter(Boolean).join(' · ')) +
+          '</p><p>Carried cost ' + esc(trade.incomingCostUSD == null ? '—' : fmt(trade.incomingCostUSD)) +
+          ' · Cash added ' + esc(fmt(trade.cashAdded)) + ' · Cash received ' + esc(fmt(trade.cashReceived)) +
+          ' · Fees ' + esc(fmt(trade.fees)) + ' · Agreed value ' + esc(trade.agreedValue == null ? '—' : fmt(trade.agreedValue)) + '</p>' +
+          '<button class="ubtn" data-id="' + esc(outgoing.id) + '" onclick="openModal(this.dataset.id)">Outgoing bag details</button>' +
+          (status === 'pending' && !dataLocked ? ' <button class="ubtn" data-id="' + esc(outgoing.id) +
+          '" onclick="openTradeDialog(this.dataset.id)">Edit trade</button> <button class="ubtn" data-id="' +
+          esc(outgoing.id) + '" onclick="cancelTrade(this.dataset.id)">Cancel trade</button>' : '') + '</article>';
+      }).join('') || '<p>No ' + status + ' trades.</p>') + '</section>').join('');
+}
+
+function tradeField(key) { return document.getElementById('trade-' + key); }
+
+function populateTradeDialog() {
+  const outgoing = items.find(item => item.id === tradeField('outgoing').value);
+  const pending = outgoing?.trade?.status === 'pending' ? outgoing.trade : null;
+  const incoming = tradeField('incoming');
+  incoming.innerHTML = '<option value="">Create an incoming bag</option>' +
+    items.filter(item => item.status === 'wishlist' && !pendingTradeForIncoming(item.id, outgoing?.id))
+      .map(item => '<option value="' + esc(item.id) + '">' + esc([item.brand,item.name,item.color].filter(Boolean).join(' · ')) + '</option>').join('');
+  incoming.value = pending?.incomingDraft ? '' : pending?.incomingId || '';
+  for (const [key, value] of Object.entries({
+    name:pending?.incomingDraft?.name, brand:pending?.incomingDraft?.brand, color:pending?.incomingDraft?.color,
+    image:pending?.incomingDraft?.images?.[0], date:pending?.date, added:pending?.cashAdded,
+    received:pending?.cashReceived, fees:pending?.fees, value:pending?.agreedValue, notes:pending?.notes
+  })) tradeField(key).value = value ?? '';
+  tradeField('error').textContent = '';
+  updateTradeCostPreview();
+}
+
+function updateTradeCostPreview() {
+  tradeField('new-incoming').hidden = !!tradeField('incoming').value;
+  const outgoing = items.find(item => item.id === tradeField('outgoing').value);
+  let amount = null;
+  try {
+    if (outgoing) amount = carriedTradeCost(outgoing, {cashAdded:tradeMoney(tradeField('added').value),
+      cashReceived:tradeMoney(tradeField('received').value), fees:tradeMoney(tradeField('fees').value)});
+  } catch (e) { tradeField('error').textContent = e.message; }
+  tradeField('carried').textContent = 'Carried purchase cost ' + (amount === null ? '—' : fmt(amount));
+}
+
+function openTradeDialog(id) {
+  if (dataLocked) return;
+  const eligible = items.filter(inventoryEligible);
+  if (!eligible.length) { showToast('Add an owned or listed bag before starting a trade.'); return; }
+  const outgoing = tradeField('outgoing');
+  outgoing.innerHTML = eligible.map(item => '<option value="' + esc(item.id) + '">' +
+    esc([item.brand,item.name,item.color].filter(Boolean).join(' · ')) + '</option>').join('');
+  if (id) outgoing.value = id;
+  outgoing.disabled = !!id;
+  populateTradeDialog();
+  tradeField('dialog').showModal();
+}
+
+function submitTrade(event) {
+  event.preventDefault();
+  if (dataLocked) return;
+  const value = key => tradeField(key).value.trim();
+  const status = event.submitter?.value || 'pending';
+  try {
+    const prepared = prepareTrade(value('outgoing'), {
+      status, incomingId:value('incoming'), date:value('date'), cashAdded:value('added'),
+      cashReceived:value('received'), fees:value('fees'), agreedValue:value('value'), notes:value('notes'),
+      incomingDraft:{name:value('name'), brand:value('brand'), color:value('color'), images:value('image') ? [value('image')] : []}
+    });
+    if (status === 'completed' && !confirm('Complete the trade of ' + prepared.outgoing.name + ' for ' +
+        (prepared.selected || prepared.trade.incomingDraft).name + '? Carried purchase cost ' +
+        (prepared.trade.incomingCostUSD === null ? 'unknown' : fmt(prepared.trade.incomingCostUSD)) + '.')) return;
+    applyTrade(prepared);
+    scheduleSave();
+    tradeField('dialog').close();
+    setTab('trades');
+  } catch (e) { tradeField('error').textContent = e.message; }
+}
+
+function cancelTrade(id) {
+  const item = items.find(record => record.id === id);
+  if (dataLocked || item?.trade?.status !== 'pending' || !confirm('Cancel this pending trade?')) return;
+  item.trade = {...item.trade, status:'cancelled'};
+  scheduleSave();
+  render();
 }
 
 // ── STATUS CHANGE ──────────────────────────────────────────────────────────
@@ -2704,6 +2946,9 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('storage', e => { if(e.key === LS_DATA_KEY && e.newValue !== cacheSnapshot) { externalCacheChange = true; remoteReady = false; clearTimeout(saveTimer); setSyncStatus('error','Another tab changed the cache — export local edits before reloading'); } });
   document.getElementById('inventory-module').addEventListener('input', trackInventoryDraft);
   document.getElementById('inventory-discovery').addEventListener('close', requestRefresh);
+  tradeField('dialog').addEventListener('close', requestRefresh);
+  tradeField('outgoing').addEventListener('change', populateTradeDialog);
+  tradeField('form').addEventListener('input', updateTradeCostPreview);
 });
 
 
