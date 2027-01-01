@@ -1829,7 +1829,11 @@ document.addEventListener('click', closePopovers);
 
 // Fixed category list. Items with any other (older, free-text) value keep it:
 // it stays selectable in the form and appears in the filter.
-const CATEGORIES = ['Carryall', 'Luggage', 'Small Leather Good', 'Charm', 'Jewelry', 'Watch', 'Accessory', 'Other'];
+const CATEGORIES = [
+  'Backpack', 'Briefcase', 'Bucket Bag', 'Carryall', 'Clutch', 'Crossbody', 'Luggage',
+  'Messenger Bag', 'Satchel', 'Shoulder Bag', 'Sling Bag', 'Tote',
+  'Small Leather Good', 'Travel Accessory', 'Charm', 'Jewelry', 'Watch', 'Accessory', 'Other'
+];
 
 function populateCategorySelect(current) {
   const sel = document.getElementById('f-category');
@@ -3607,7 +3611,7 @@ function inventoryDiscover(data) {
   const key=s=>String(s||'').trim().toLowerCase();
   if(!data.separateBag && items.some(i=>key(i.name)===key(name)&&key(i.brand)===key(brand)&&key(i.color)===key(color)))
     throw new Error('A matching record exists. Verify that item, or confirm this is a separate bag.');
-  const item={id:newId(),name,brand,color,category:'Carryall',status:'stash',cost:null,costCurrency:'USD',costUSD:null,
+  const item={id:newId(),name,brand,color,category:'',status:'stash',cost:null,costCurrency:'USD',costUSD:null,
     acquired:'',receipt:false,purchaseType:'',images:[],notes:data.note||'',price:null,soldPrice:null,priceHistory:[],
     locationId:data.locationId,locationDetail:data.locationId==='elsewhere'?data.locationDetail:'',inventoryDiscovered:true};
   items.unshift(item);

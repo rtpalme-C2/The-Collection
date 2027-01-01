@@ -27,6 +27,10 @@ If GitHub has changed since the local baseline, download a backup of local edits
 **Back up & reload** downloads the current JSON, asks you to confirm that you saved it, and replaces this browser’s inventory only after a successful GitHub read. **Restore a backup file** requires a fresh GitHub revision and a backup of the current inventory. It puts the validated replacement through the same revision and record-count safeguards as other edits. Keep independent copies of important exports. JSON backups contain image URLs, which reference the original Cloudinary assets.
 
 
+## Categories
+
+Use the item's design and intended carrying method to choose its category. Use body dimensions as a cross-check and the separate Size field for scale. Reserve Carryall for carryall designs. A bag found during physical inventory can be categorized later from its details form.
+
 ## Summary and Trades
 
 Summary opens first and totals the full inventory. Current ownership includes listed bags and excludes sold, returned and traded-away bags. Amounts show how many prices are unknown. Sales proceeds and profit use sold records, with all-time and current-year views.
