@@ -35,6 +35,10 @@ Open **Trades** to start from an owned or listed bag. Create the incoming bag th
 
 Existing trade links remain on the outgoing record. A cancelled transaction is retained in `cancelledTrades` if a later transaction uses the same outgoing bag. The inventory envelope remains version 2.
 
+## Card photo framing
+
+An optional `cardImageFrame` on an item defines how the first photo is shown on its card. It applies only while its `source` matches the first photo URL. Use the bag body and size tier to set scale, allow room for handles and straps, and use a neutral gray card background. The image viewer and PDF keep using the original photos.
+
 ## Physical inventory
 Open the Inventory tab to start a dated count, pause/resume, or review finished sessions.
 Locations are numbered top to bottom facing the cabinets: L1–L5, C1–C3,

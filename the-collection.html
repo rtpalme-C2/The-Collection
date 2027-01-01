@@ -557,6 +557,12 @@ header{
 .card-img-main{
   width:100%;height:100%;object-fit:cover;display:block;
 }
+.card-img-strip.framed{background:var(--frame-bg,#efefef);isolation:isolate}
+.card-img-strip.framed .card-img-main{
+  position:absolute;left:var(--frame-x);top:var(--frame-y);
+  width:var(--frame-width);height:auto;max-width:none;
+}
+.card-img-strip.framed.blend-background .card-img-main{mix-blend-mode:darken}
 .card-img-count{
   position:absolute;bottom:8px;right:10px;
   background:rgba(46,52,56,.65);color:rgba(242,237,232,.85);
@@ -2429,6 +2435,24 @@ function clearCollFilters() {
 }
 document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeCollSheet(); });
 
+function renderCardImages(imgs, frame) {
+  if (!imgs.length) return '';
+  const hasFrame = frame?.source === imgs[0] &&
+    [frame.scale, frame.x, frame.y].every(Number.isFinite) &&
+    frame.scale >= 0.25 && frame.scale <= 4 &&
+    Math.abs(frame.x) <= 400 && Math.abs(frame.y) <= 400;
+  const classes = hasFrame ? ' framed' + (frame.blend === true ? ' blend-background' : '') : '';
+  const shade = [237,238,239,240].includes(frame?.shade) ? frame.shade : 239;
+  const style = hasFrame
+    ? ' style="--frame-width:' + (frame.scale * 100) + '%;--frame-x:' + frame.x + '%;--frame-y:' + frame.y +
+      '%;--frame-bg:rgb(' + shade + ',' + shade + ',' + shade + ')"'
+    : '';
+  return '<div class="card-img-strip' + classes + '"' + style + '>' +
+    '<img class="card-img-main" src="' + esc(imgs[0]) + '" alt="" onerror="this.parentElement.hidden=true">' +
+    (imgs.length > 1 ? '<span class="card-img-count">📷 ' + imgs.length + '</span>' : '') +
+    '</div>';
+}
+
 function renderGrid() {
   const grid = document.getElementById('items-grid');
   const list = getVisible();
@@ -2503,12 +2527,7 @@ function renderGrid() {
 
     // Image strip
     const imgs = item.images || [];
-    const imgStrip = imgs.length
-      ? '<div class="card-img-strip">' +
-        '<img class="card-img-main" src="' + imgs[0] + '" alt="" onerror="this.parentElement.style.display=\'none\'">' +
-        (imgs.length > 1 ? '<span class="card-img-count">\uD83D\uDCF7 ' + imgs.length + '</span>' : '') +
-        '</div>'
-      : '';
+    const imgStrip = renderCardImages(imgs, item.cardImageFrame);
 
     const topStyle = imgs.length ? ' style="border-radius:0"' : '';
     const badgeRow = channels;
