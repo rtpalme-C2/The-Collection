@@ -107,24 +107,34 @@ header{
 }
 
 /* ── TOOLBAR ── */
-.ubar-wrap{padding:20px 40px 0;display:flex;flex-direction:column;gap:10px}
+.ubar-wrap{margin:20px 40px 0;padding:12px 16px;display:flex;flex-direction:column;gap:6px;min-width:0;background:#fff;border:1px solid var(--np-mist);border-radius:12px;box-shadow:0 2px 8px rgba(46,52,56,.08)}
+.ubar-wrap[hidden]{display:none}
 .search-wrap{position:relative;width:100%}
 .search-wrap input{
   width:100%;font-family:inherit;font-size:0.8125rem;box-sizing:border-box;
-  background:var(--card-bg);border:1.5px solid var(--np-thread);
+  background:var(--paper);border:1px solid var(--np-mist);
   color:var(--ink);padding:10px 14px 10px 38px;
-  border-radius:20px;outline:none;
+  border-radius:8px;outline:none;
   transition:border-color .15s;
 }
 .search-wrap input::placeholder{color:var(--text-faint)}
-.search-wrap input:focus{border-color:var(--brass)}
+.search-wrap input:focus{border-color:var(--brass);background:#fff}
 .search-icon{
   position:absolute;left:14px;top:50%;transform:translateY(-50%);
   color:var(--text-dim);pointer-events:none;
 }
 /* ── Unified filter bar (family standard v1.9) ── */
-.ubar{display:flex;gap:10px;align-items:stretch;justify-content:safe center;overflow-x:auto;scrollbar-width:none}.ubar::-webkit-scrollbar{display:none}.ubar .ubtn{flex-shrink:0}
-.ubar .ubtn{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 16px;border-radius:20px;border:1.5px solid var(--np-thread);font-size:.9rem;background:#fff;color:var(--ink);font-weight:500;font-family:inherit;cursor:pointer;white-space:nowrap}
+.ubar{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch;justify-content:center;margin-top:12px;width:100%;min-width:0}
+.ubar .ubtn{flex:none;display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:20px;border:1.5px solid var(--np-thread);font-size:.9rem;background:#fff;color:var(--ink);font-weight:500;font-family:inherit;cursor:pointer}
+.ubar .ubtn[hidden],.ubar .cnt[hidden],.sheet button[hidden]{display:none}
+@media(max-width:768px){.ubar-wrap{margin-right:24px;margin-left:24px}}
+@media(max-width:600px){
+  .ubar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .ubar .ubtn{width:100%;min-width:0;padding:10px 8px;overflow-wrap:anywhere}
+  .ubar:not(.has-inventory) .ubtn.add{grid-column:1/-1}
+  .search-wrap input{min-height:44px;font-size:16px}
+}
+@media(max-width:480px){.ubar-wrap{margin-right:16px;margin-left:16px}}
 .ubar .ubtn .cnt{background:var(--np-main);color:#fff;font-size:.72rem;font-weight:700;min-width:22px;height:22px;border-radius:11px;display:inline-flex;align-items:center;justify-content:center;padding:0 6px}
 .ubar .ubtn.add{background:var(--np-main);border-color:var(--np-main);color:#fff;font-weight:600}
 /* ── Bottom sheet (family standard v1.9) ── */
@@ -701,7 +711,7 @@ body.view-mode .sync-panel,body.view-mode .sync-chip,body.view-mode .tab-bar,bod
 .chips:empty{display:none}
 .chip{display:inline-flex;align-items:center;gap:6px;font-family:inherit;font-size:.78rem;font-weight:500;padding:8px 8px 8px 14px;border-radius:20px;background:var(--np-mist);color:var(--np-deep);border:none;cursor:pointer}
 .chip .x{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:var(--np-deep);color:#fff;font-size:.65rem;line-height:1}
-.results-note{padding:10px 40px 0;font-size:0.6875rem;color:var(--text-dim);letter-spacing:.02em}
+.results-note{padding:12px 40px 0;font-size:.82rem;color:var(--text-dim)}
 body.view-mode .ubar-wrap,body.view-mode .chips,body.view-mode .results-note{display:none!important}
 @media(max-width:768px){.chips,.results-note{padding-left:24px;padding-right:24px}}
 @media(max-width:480px){.chips,.results-note{padding-left:16px;padding-right:16px}}
@@ -779,9 +789,12 @@ body.view-mode .ubar-wrap,body.view-mode .chips,body.view-mode .results-note{dis
 .tab-bar{grid-template-columns:repeat(7,minmax(0,1fr))}
 .tab{min-height:70px;padding:11px}
 .tab-label,.form-field label,.detail-label,.stat-label,.btn-sync,.card-btn{text-transform:none;letter-spacing:normal}
-#sort-label:not(:empty)::before{content:'· ';color:var(--text-dim)}
+
 @media(max-width:850px){.tab-bar{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:480px){.tab{min-height:56px;padding:7px}.tab-label{font-size:.73rem}.form-grid{grid-template-columns:1fr}}
+#coll-sheet-body .sheet-label{display:block;font-size:.82rem;font-weight:600;margin-bottom:8px}
+#coll-sheet-body select{width:100%;min-height:44px;border:1px solid var(--np-thread);border-radius:8px;background:var(--paper);color:var(--ink);font:inherit;padding:8px}
+.ubar-wrap .chips{padding:0;margin-top:6px}
 </style>
 <style>
 /* Physical inventory */
@@ -860,16 +873,16 @@ button:disabled{opacity:.5;cursor:not-allowed}
       <circle cx="6" cy="6" r="4.5" stroke="currentColor" stroke-width="1.2"/>
       <line x1="9.5" y1="9.5" x2="13" y2="13" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
     </svg>
-    <input type="text" id="search-input" aria-label="Search bags" placeholder="Search name, brand, product code…">
+    <input type="text" id="search-input" aria-label="Search bags" placeholder="Search bags…">
   </div>
-  <div class="ubar">
+  <div class="ubar" id="collection-toolbar">
     <button class="ubtn" id="filters-btn" type="button" onclick="openCollSheet()">☰ Filters <span class="cnt" id="filter-count" hidden></span></button>
-    <button class="ubtn" id="sort-btn" type="button" onclick="openCollSheet('sort')">⇅ Sort <span id="sort-label">Date acquired</span></button>
+    <button class="ubtn" id="sort-btn" type="button" onclick="openCollSheet('sort')" aria-label="Sort by Date Acquired">⇅ <span id="sort-label">Date Acquired</span></button>
+    <button class="ubtn" id="btn-inventory-check" type="button" onclick="setTab('inventory')" hidden>Inventory Check</button>
     <button class="ubtn add" id="btn-add" type="button">+ Add Item</button>
   </div>
+  <div class="chips" id="chips" style="display:none"></div>
 </div>
-
-<div class="chips" id="chips" style="display:none"></div>
 <div class="results-note" id="results-note" style="display:none"></div>
 
 <!-- ── STATS ── -->
@@ -1775,7 +1788,12 @@ function updateFilterUI() {
   if (badge) { badge.hidden = !n; badge.textContent = n; }
   const st = sortState[currentTab], sl = document.getElementById('sort-label');
   if (sl && st && SORT_DEFS[st.key]) sl.textContent = SORT_DEFS[st.key].label + (st.dir === 'asc' ? ' \u2191' : ' \u2193');
-  syncPillWidths();
+  const sortButton = document.getElementById('sort-btn');
+  if (sortButton && sl) sortButton.setAttribute('aria-label', 'Sort by ' + sl.textContent);
+  const showInventory = currentTab === 'collection';
+  const inventoryButton = document.getElementById('btn-inventory-check');
+  if (inventoryButton) inventoryButton.hidden = !showInventory;
+  document.getElementById('collection-toolbar')?.classList.toggle('has-inventory', showInventory);
   const sh = document.getElementById('coll-backdrop');
   if (sh && !sh.hidden) buildCollSheet();
 }
@@ -2318,7 +2336,9 @@ function renderChips(shown, total) {
   box.innerHTML = chips.join('');
   box.style.display = chips.length ? '' : 'none';
   note.textContent = 'Showing ' + shown + ' of ' + total;
-  note.style.display = chips.length ? '' : 'none';
+  note.style.display = '';
+  const apply = document.getElementById('coll-apply');
+  if (apply) apply.textContent = collSheetMode === 'sort' ? 'Done' : 'Show ' + shown + ' Items';
 }
 function removeFilter(key) {
   if (key === 'search')   { searchQuery = ''; }
@@ -2341,14 +2361,6 @@ function removeFilter(key) {
 
 // ── UNIFIED FILTER SHEET (family standard v1.9) ──
 const CHANNELS = ['Facebook', '1stDibs', 'eBay', 'Vestiaire', 'Madison Ave Couture', 'Other'];
-function syncPillWidths() {
-  var pills = Array.from(document.querySelectorAll('.ubar .ubtn'));
-  if (!pills.length) return;
-  pills.forEach(function(p) { p.style.width = ''; });
-  var w = Math.max.apply(null, pills.map(function(p) { return p.scrollWidth; }));
-  pills.forEach(function(p) { p.style.width = (w + 2) + 'px'; });
-}
-window.addEventListener('resize', function() { syncPillWidths(); });
 function collYearPairs(field) {
   return [...new Set(items.map(function(i) { return yearOf(i[field]); }).filter(Boolean))].sort().reverse().map(function(y) { return [y, y]; });
 }
@@ -2369,13 +2381,13 @@ function collSections() {
     push('CONDITION', [['', 'All']].concat(CONDITIONS.map(function(c) { return [c[0], c[1]]; })), filterCondition, function(v) { filterCondition = v; app(); });
     push('SOURCE', [['', 'All sources']].concat(SOURCES.map(function(s) { return [s, s]; })), filterSource, function(v) { filterSource = v; app(); });
   }
-  push('SIZE', [['', 'All sizes']].concat(SIZES.map(function(s) { return [s, s]; })), filterSize, function(v) { filterSize = v; app(); });
+  push('SIZE', [['', 'All Sizes']].concat(SIZES.map(function(s) { return [s, s]; })), filterSize, function(v) { filterSize = v; app(); });
   var extras = [...new Set(items.map(function(i) { return i.category; }).filter(function(c) { return c && !CATEGORIES.includes(c); }))].sort();
-  push('CATEGORY', [['', 'All categories']].concat(CATEGORIES.concat(extras).map(function(c) { return [c, c]; })), filterCategory, function(v) { filterCategory = v; app(); });
+  push('CATEGORY', [['', 'All Categories']].concat(CATEGORIES.concat(extras).map(function(c) { return [c, c]; })), filterCategory, function(v) { filterCategory = v; app(); });
   var bmap = brandDisplayMap();
   var brandPairs = [...new Set(items.map(function(i) { return brandKey(i.brand); }).filter(Boolean))]
     .map(function(k) { return [k, bmap[k] || k]; }).sort(function(a, b) { return a[1].localeCompare(b[1]); });
-  push('BRAND', [['', 'All brands']].concat(brandPairs), filterBrand, function(v) { filterBrand = v; app(); });
+  push('BRAND', [['', 'All Brands']].concat(brandPairs), filterBrand, function(v) { filterBrand = v; app(); });
   push('YEAR ACQUIRED', [['', 'All years']].concat(collYearPairs('acquired')), filterYear, function(v) { filterYear = v; app(); });
   if (tab === 'sold')
     push('YEAR SOLD', [['', 'All years']].concat(collYearPairs('soldDate')), filterYearSold, function(v) { filterYearSold = v; app(); });
@@ -2390,22 +2402,29 @@ function collSortSections() {
   var tab = currentTab, secs = [];
   var push = function(label, opts, cur, set) { secs.push({ label: label, opts: opts, cur: cur, set: set }); };
   var app = function() { renderGrid(); };
-  push('SORT BY', TAB_SORTS[tab].map(function(k) { return [k, SORT_DEFS[k].label]; }), sortState[tab].key,
+  push('Sort By', TAB_SORTS[tab].map(function(k) { return [k, SORT_DEFS[k].label]; }), sortState[tab].key,
     function(v) { sortState[tab] = { key: v, dir: SORT_DEFS[v].dir }; renderSortUI(); app(); });
-  push('DIRECTION', [['asc', 'Ascending \u2191'], ['desc', 'Descending \u2193']], sortState[tab].dir,
+  push('Direction', [['asc', 'Ascending \u2191'], ['desc', 'Descending \u2193']], sortState[tab].dir,
     function(v) { sortState[tab].dir = v; renderSortUI(); app(); });
   return secs;
 }
 function buildCollSheet() {
   var secs = collSheetMode === 'sort' ? collSortSections() : collSections();
   window._collSecs = secs;
-  var titles = { collection: 'Collection filters', wishlist: 'Wishlist filters', forsale: 'For sale filters', sold: 'Sold filters' };
-  document.getElementById('coll-sheet-title').textContent = collSheetMode === 'sort' ? 'Sort items' : (titles[currentTab] || 'Filters');
+  var titles = { collection: 'Collection Filters', wishlist: 'Wishlist Filters', forsale: 'Listed Filters', sold: 'Sold Filters' };
+  document.getElementById('coll-sheet-title').textContent = collSheetMode === 'sort' ? 'Sort By' : (titles[currentTab] || 'Filters');
   document.getElementById('coll-clear-btn').hidden = collSheetMode === 'sort';
   document.getElementById('coll-sheet-body').innerHTML = secs.map(function(s, si) {
-    return '<div class="sec"' + (s.label === 'SORT BY' ? ' id="coll-sort-sec"' : '') + '><h5>' + s.label + '</h5><div class="opts">' +
+    if (s.label.toLowerCase() === 'brand') {
+      const id = 'coll-sheet-select-' + si;
+      return '<div class="sec"><label class="sheet-label" for="' + id + '">' + esc(s.label) +
+        '</label><select id="' + id + '" onchange="collChipClick(' + si + ',this.selectedIndex)">' +
+        s.opts.map(o => '<option' + (o[0] === s.cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') +
+        '</select></div>';
+    }
+    return '<div class="sec"><h5>' + esc(s.label) + '</h5><div class="opts">' +
       s.opts.map(function(o, oi) {
-        return '<button class="opt' + (o[0] === s.cur ? ' on' : '') + '" onclick="collChipClick(' + si + ',' + oi + ')">' + esc(o[1]) + '</button>';
+        return '<button aria-pressed="' + (o[0] === s.cur) + '" class="opt' + (o[0] === s.cur ? ' on' : '') + '" onclick="collChipClick(' + si + ',' + oi + ')">' + esc(o[1]) + '</button>';
       }).join('') + '</div></div>';
   }).join('');
 }
@@ -2414,7 +2433,9 @@ function collChipClick(si, oi) {
   if (!s || !s.opts[oi]) return;
   s.set(s.opts[oi][0]);
 }
+let collSheetReturnFocus;
 function openCollSheet(which) {
+  collSheetReturnFocus = document.activeElement;
   collSheetMode = which === 'sort' ? 'sort' : 'filters';
   buildCollSheet();
   updateFilterUI();
@@ -2423,17 +2444,25 @@ function openCollSheet(which) {
   bd.classList.add('open');
   document.body.style.overflow = 'hidden';
   document.getElementById('coll-sheet-body').scrollTop = 0;
+  document.getElementById('coll-apply').textContent = collSheetMode === 'sort' ? 'Done' :
+    'Show ' + (document.getElementById('results-note').textContent.match(/Showing (\d+)/)?.[1] || '0') + ' Items';
+  document.getElementById('coll-sheet-close').focus();
 }
 function closeCollSheet() {
   var bd = document.getElementById('coll-backdrop');
   bd.hidden = true;
   bd.classList.remove('open');
   document.body.style.overflow = '';
+  if (collSheetReturnFocus?.isConnected) collSheetReturnFocus.focus();
 }
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !document.getElementById('coll-backdrop').hidden) closeCollSheet();
+});
 function clearCollFilters() {
+  searchQuery = '';
+  document.getElementById('search-input').value = '';
   clearFilters();
 }
-document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeCollSheet(); });
 
 function renderCardImages(imgs, frame) {
   if (!imgs.length) return '';
@@ -3576,10 +3605,10 @@ function inventorySaveDiscovery(event) {
 <div id="print-sheet"><div id="print-content"></div></div>
 
   <div class="sheet-backdrop" id="coll-backdrop" onclick="closeCollSheet()" hidden>
-    <div class="sheet" onclick="event.stopPropagation()" role="dialog" aria-labelledby="coll-sheet-title">
-      <div class="sh-head"><b id="coll-sheet-title">Filters</b><button class="sh-x" onclick="closeCollSheet()" aria-label="Close">&times;</button></div>
+    <div class="sheet" onclick="event.stopPropagation()" role="dialog" aria-modal="true" aria-labelledby="coll-sheet-title">
+      <div class="sh-head"><b id="coll-sheet-title">Filters</b><button class="sh-x" id="coll-sheet-close" onclick="closeCollSheet()" aria-label="Close">&times;</button></div>
       <div id="coll-sheet-body"></div>
-      <div class="sh-foot"><button class="clear" id="coll-clear-btn" onclick="clearCollFilters()">Clear All</button><button class="apply" onclick="closeCollSheet()">Show Items</button></div>
+      <div class="sh-foot"><button class="clear" id="coll-clear-btn" onclick="clearCollFilters()">Clear All</button><button class="apply" id="coll-apply" onclick="closeCollSheet()">Show Items</button></div>
     </div>
   </div>
 </body>
