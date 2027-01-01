@@ -68,5 +68,48 @@ function saved(sha='s2'){return {ok:true,status:200,json:async()=>({content:{sha
   {
     const t=setup();t.run("items=[{id:'a'}];localTrusted=true");await t.run('saveToGitHub()');assert.equal(t.calls.length,0);
   }
+  {
+    const t=setup();
+    t.responses.push(remote(good([{id:'a',name:'original'}])));
+    await t.run('syncFromGitHub()');
+    let finish;
+    t.responses.push(new Promise(resolve=>finish=resolve));
+    const refresh=t.run('syncFromGitHub()');
+    t.run("items[0].name='pending';scheduleSave()");
+    await t.run('saveToGitHub()');
+    assert.equal(t.calls.length,2);
+    t.run("inventoryDrafts.set('inventory-session-note','draft')");
+    finish(remote(good([{id:'a',name:'original'}])));
+    await refresh;
+    assert(t.run('localDirty && saveTimer'));
+    assert(t.run('refreshBlocked()'));
+    t.run("inventoryDrafts.clear()");
+    t.responses.push(saved());
+    await t.run('saveToGitHub()');
+    assert.equal(JSON.parse(t.calls[2].options.body).sha,'s1');
+  }
+  {
+    const t=setup();
+    t.responses.push(remote(good([{id:'a'},{id:'b'},{id:'c'}])));
+    await t.run('syncFromGitHub()');
+    t.run("items.splice(1);scheduleSave();loadLocal()");
+    t.responses.push(remote(good([{id:'a'},{id:'b'},{id:'c'}])));
+    await t.run('syncFromGitHub()');
+    assert.equal(t.calls.length,2);
+    assert(t.run('localDirty'));
+    assert.match(t.ctx.status,/Save blocked/);
+  }
+  {
+    const t=setup();
+    t.responses.push(remote(good([{id:'a',name:'original'}])));
+    await t.run('syncFromGitHub()');
+    t.run("items[0].name='pending';scheduleSave()");
+    t.responses.push(remote(good([{id:'a',name:'original'}])));
+    await t.run('syncFromGitHub({replaceLocal:true})');
+    assert.equal(t.calls.length,2);
+    assert.equal(t.run('items[0].name'),'original');
+    assert(!t.run('localDirty'));
+    assert.throws(()=>t.run("assertNoBackupCredentials({items:[{access_token:'secret'}]})"),/credentials/);
+  }
   console.log('Sync regression checks passed: invalid files, future versions, empty inventory, stale writes, concurrent edits, reload recovery, network failure and unverified cache.');
 })().catch(e=>{console.error(e);throw e;});

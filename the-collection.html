@@ -783,7 +783,9 @@ button:disabled{opacity:.5;cursor:not-allowed}
     <div class="sync-actions">
       <button class="btn-sync" onclick="downloadBackup()">Download backup</button>
       <button class="btn-sync" onclick="requestRefresh()">Sync now</button>
-    <button class="btn-sync" onclick="resetLocalData()">Back up &amp; reload</button>
+    <button class="btn-sync" onclick="backUpAndReload()">Back up &amp; reload</button>
+      <button class="btn-sync" onclick="document.getElementById('restore-backup').click()">Restore a backup file</button>
+      <input id="restore-backup" type="file" accept=".json,application/json" hidden onchange="restoreBackup(this)">
       <button class="btn-sync" id="btn-disconnect" style="display:none" onclick="disconnectGitHub()">Disconnect</button>
       <button class="btn-sync primary" id="btn-connect" onclick="openPATModal()">Connect GitHub</button>
     </div>
@@ -1187,11 +1189,32 @@ let pendingSave = false;
 let pendingRead = false;
 let cacheSnapshot = null;
 let externalCacheChange = false;
-let inventoryDraft = false;
+const inventoryDrafts = new Map();
+const inventoryDraftKey = 'tc-inventory-drafts';
+function storeInventoryDrafts() {
+  try { sessionStorage.setItem(inventoryDraftKey, JSON.stringify([...inventoryDrafts])); }
+  catch (e) { showToast('Inventory draft could not be stored for reload.', true); }
+}
+function trackInventoryDraft(event) {
+  const field = event.target;
+  const row = field.closest('[data-inventory-id]');
+  const key = row && field.dataset.field
+    ? JSON.stringify([row.dataset.inventoryId, field.dataset.field])
+    : ['inventory-date', 'inventory-session-note'].includes(field.id) ? field.id : null;
+  if (!key) return;
+  inventoryDrafts.set(key, field.value);
+  storeInventoryDrafts();
+}
+function discardInventoryDrafts() {
+  inventoryDrafts.clear();
+  storeInventoryDrafts();
+  renderInventory();
+  requestRefresh();
+}
 function refreshBlocked() {
   const modal = document.getElementById('modal-overlay');
   const discovery = document.getElementById('inventory-discovery');
-  return !!(modal && modal.classList.contains('open') || discovery && discovery.open || inventoryDraft);
+  return !!(modal && modal.classList.contains?.('open') || discovery && discovery.open || inventoryDrafts.size);
 }
 function requestRefresh() {
   if (configOk() && !document.hidden && !refreshBlocked() && !pendingRead && !pendingSave && !externalCacheChange) return syncFromGitHub();
@@ -1203,7 +1226,7 @@ let editRevision = 0;
 let remoteReady  = false;  // true once the remote file has been read (or confirmed missing/empty)
 let localTrusted = false;  // true when this device started with real cached data (not seed/empty)
 let dataLocked   = false;  // true when the data file is newer than this app: read-only, never overwritten
-function pushAllowed() { return !dataLocked && remoteReady && !externalCacheChange; }
+function pushAllowed() { return !dataLocked && remoteReady && !!loadedSHA && !externalCacheChange; }
 function lockedNotice(msg) {
   setSyncStatus('error', 'Read-only — ' + msg);
   showToast('Read-only: ' + msg + '. Reload with the latest app version.', true);
@@ -1318,7 +1341,9 @@ function decodeRemoteFile(file) {
   const bytes = Uint8Array.from(atob(file.content.replace(/\s/g, '')), c => c.charCodeAt(0));
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   if (!text.trim()) throw new Error('data file is empty; restore a valid backup before syncing');
-  const parsed = JSON.parse(text);
+  return validateEnvelope(JSON.parse(text));
+}
+function validateEnvelope(parsed) {
   if (!parsed || Array.isArray(parsed) || !Array.isArray(parsed.items) ||
       !Number.isInteger(parsed._version) || parsed._version < 0) {
     throw new Error('data file format not recognised');
@@ -1340,7 +1365,8 @@ function syncConflict() {
   showToast('Another device changed the inventory. Download a backup of your local edits before reloading or reconciling. Nothing was overwritten.', true);
 }
 
-async function syncFromGitHub() {
+async function syncFromGitHub({ replaceLocal = false } = {}) {
+  const tokenAtRead = getPAT();
   if (pendingSave || pendingRead || externalCacheChange || refreshBlocked()) return;
   pendingRead = true;
   clearTimeout(saveTimer); saveTimer = null;
@@ -1368,54 +1394,62 @@ async function syncFromGitHub() {
       lockedNotice(e.message);
       return;
     }
-    if (externalCacheChange || refreshBlocked()) return;
+    if (tokenAtRead !== getPAT() || externalCacheChange) return;
+    if (refreshBlocked()) {
+      setSyncStatus('saving', 'Refresh deferred until editing finishes');
+      return;
+    }
     if (parsed._version > DATA_VERSION) {
       remoteReady = false; dataLocked = true;
-      // Preserve unsaved local work, even if the future file has zero records.
-      if (!localDirty && revisionAtRead === editRevision) {
-        items = parsed.items; inventoryLoadEnvelope(parsed); lastKnownCount = items.length; render();
-      }
       lockedNotice('data file is from a newer app version');
       return;
     }
-    if (localDirty || revisionAtRead !== editRevision) {
+    if ((!replaceLocal && localDirty) || revisionAtRead !== editRevision) {
       if (!loadedSHA || loadedSHA !== file.sha) { syncConflict(); return; }
       remoteReady = true; dataLocked = false;
+      pendingRead = false;
       await saveToGitHub();
       return;
     }
-    if (loadedSHA && loadedSHA === file.sha) { remoteReady = true; dataLocked = false; setSyncStatus('connected', 'Synced from GitHub'); return; }
-    if (lastKnownCount > 0 && parsed.items.length === 0) { remoteReady = false; setSyncStatus('error', 'Unexpected empty inventory — review required'); return; }
+    if (!replaceLocal && loadedSHA && loadedSHA === file.sha) { remoteReady = true; dataLocked = false; setSyncStatus('connected', 'Synced from GitHub'); return; }
+    if (looksDestructive(parsed.items.length)) { remoteReady = false; setSyncStatus('error', 'Unexpected empty inventory — review required'); return; }
     items = parsed.items; // A valid empty inventory stays empty on first load.
     inventoryLoadEnvelope(parsed);
     loadedSHA = file.sha;
+    localDirty = false;
     setSHA(loadedSHA);
     remoteReady = true; dataLocked = false;
     lastKnownCount = items.length;
     const migrated = migrateItems() || parsed._version < DATA_VERSION;
-    saveLocal();
+    const stored = persist();
     render();
+    if (!stored) return;
     setSyncStatus('connected', 'Synced from GitHub · ' + new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
-    if (migrated) scheduleSave();
+    if (migrated && !replaceLocal) scheduleSave();
   } catch (e) {
     remoteReady = false;
     setSyncStatus('error', 'GitHub sync failed — working offline');
     showToast('Could not load GitHub: ' + e.message + '. Local edits kept.');
-  } finally { pendingRead = false; }
+  } finally {
+    pendingRead = false;
+    if (localDirty && pushAllowed() && !pendingSave && !saveTimer) {
+      saveTimer = setTimeout(saveToGitHub, 1200);
+    }
+  }
 }
 
 // Save guard: a push that would cut the list sharply is almost certainly a bad load, not a real edit.
 // Deleting items one at a time never trips it.
-function saveLooksDestructive() {
-  return lastKnownCount >= 3 && items.length < Math.ceil(lastKnownCount * 0.6);
+function looksDestructive(count) {
+  return (lastKnownCount > 0 && count === 0) || (lastKnownCount >= 3 && count < Math.ceil(lastKnownCount * 0.6));
 }
 
 async function saveToGitHub() {
-  if (!configOk() || pendingSave || externalCacheChange) return;
   clearTimeout(saveTimer); saveTimer = null;
+  if (!configOk() || pendingSave || pendingRead || externalCacheChange || !localDirty) return;
   if (!pushAllowed()) { setSyncStatus('error', 'Not synced yet — changes kept locally'); return; }
   if (localStorage.getItem(LS_DATA_KEY) !== cacheSnapshot) { externalCacheChange = true; remoteReady = false; setSyncStatus('error','Another tab changed the cache — export local edits'); return; }
-  if (saveLooksDestructive()) {
+  if (looksDestructive(items.length)) {
     setSyncStatus('error', 'Save blocked — item count dropped from ' + lastKnownCount + ' to ' + items.length);
     showToast('Save blocked: download a backup of your local edits and reconcile with GitHub before resetting local data.', true);
     return;
@@ -1428,7 +1462,7 @@ async function saveToGitHub() {
   try {
     const body = { message: 'The Collection update · ' + localISO(new Date()),
       content: btoa(unescape(encodeURIComponent(payload))) };
-    if (loadedSHA) body.sha = loadedSHA;
+    body.sha = loadedSHA;
     const res = await fetch(GH_API_URL, {
       method: 'PUT',
       headers: {
@@ -1449,7 +1483,11 @@ async function saveToGitHub() {
     setSHA(loadedSHA);
     lastKnownCount = savedCount;
     localDirty = editRevision !== revisionAtSave;
-    persist();
+    if (!persist()) return;
+    if (localDirty) {
+      setSyncStatus('saving', 'Newer edits pending');
+      return;
+    }
     setSyncStatus('connected', 'Saved to GitHub · ' + new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}));
   } catch(e) {
     // A lost response may have committed. Never guess a new SHA to retry.
@@ -1463,18 +1501,29 @@ async function saveToGitHub() {
 }
 
 function persist() {
-  if (dataLocked || externalCacheChange) return;
-  try { if (localStorage.getItem(LS_DATA_KEY) !== cacheSnapshot) { externalCacheChange = true; remoteReady = false; setSyncStatus('error','Another tab changed the cache — export local edits'); return; } localStorage.setItem(LS_DATA_KEY, JSON.stringify({
-    ...inventoryEnvelope(), _syncSHA: loadedSHA, _dirty: localDirty
-  })); cacheSnapshot = localStorage.getItem(LS_DATA_KEY); } catch(e) { setSyncStatus('error','Local storage failed — export your changes'); }
+  if (dataLocked || externalCacheChange) return false;
+  try {
+    if (localStorage.getItem(LS_DATA_KEY) !== cacheSnapshot) {
+      externalCacheChange = true;
+      remoteReady = false;
+      setSyncStatus('error', 'Another tab changed the cache — export local edits');
+      return false;
+    }
+    const snapshot = JSON.stringify({...inventoryEnvelope(), _syncSHA: loadedSHA, _dirty: localDirty, _baselineCount: lastKnownCount});
+    localStorage.setItem(LS_DATA_KEY, snapshot);
+    cacheSnapshot = snapshot;
+    return true;
+  } catch (e) {
+    setSyncStatus('error', 'Local storage failed — export your changes');
+    return false;
+  }
 }
 
 function scheduleSave() {
   if (dataLocked) { lockedNotice('data file is from a newer app version'); return; }
   localDirty = true;
   editRevision++;
-  persist();
-  if (!configOk()) return;
+  if (!persist() || !configOk()) return;
   if (!pushAllowed()) { setSyncStatus('error', 'Not synced yet — changes kept locally'); return; }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveToGitHub, 1200);
@@ -1501,13 +1550,54 @@ function downloadBackup() {
   closePopovers();
 }
 
-function resetLocalData() {
-  if (pendingSave || pendingRead || refreshBlocked() || externalCacheChange || localDirty) { downloadBackup(); showToast('Pending work: backup exported. Reconcile changes before reloading.',true); return; }
+function recoveryAvailable() {
+  if (!configOk() || pendingRead || pendingSave || refreshBlocked() || externalCacheChange) {
+    showToast('Connect to GitHub, finish open drafts and resolve any tab conflict before recovery.', true);
+    return false;
+  }
+  return true;
+}
+
+function backUpAndReload() {
+  if (!recoveryAvailable()) return;
   downloadBackup();
-  if (!confirm('Clear locally cached data and reload?\n\nYour GitHub token will be kept — only data and the cached SHA are cleared. If GitHub sync is configured, data will reload from GitHub. Otherwise the app will start empty.')) return;
-  localStorage.removeItem(LS_DATA_KEY);
-  localStorage.removeItem(LS_SHA);
-  location.reload();
+  if (!confirm('Confirm that you saved the current JSON backup. Replace this browser’s inventory with the version from GitHub?')) return;
+  return syncFromGitHub({ replaceLocal: true });
+}
+
+function assertNoBackupCredentials(value) {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, child] of Object.entries(value)) {
+    const normalized = key.replace(/[^a-z0-9]/gi, '').toLowerCase();
+    if (['pat', 'githubpat', 'tcghpat', 'token', 'githubtoken', 'accesstoken', 'authorization', 'apikey', 'apisecret', 'syncsha', 'dirty', 'baselinecount'].includes(normalized)) {
+      throw new Error('The backup contains credentials or browser sync metadata.');
+    }
+    assertNoBackupCredentials(child);
+  }
+}
+async function restoreBackup(input) {
+  const file = input.files[0];
+  input.value = '';
+  if (!file || !recoveryAvailable()) return;
+  try {
+    if (file.size > 10 * 1024 * 1024) throw new Error('Choose a JSON backup under 10 MB.');
+    const backup = validateEnvelope(JSON.parse(await file.text()));
+    if (backup._version > DATA_VERSION || !backup.items.length) throw new Error('The backup is empty or requires a newer app.');
+    assertNoBackupCredentials(backup);
+    if (!recoveryAvailable() || localDirty) throw new Error('Sync pending edits before restoring.');
+    await syncFromGitHub();
+    if (!recoveryAvailable() || !pushAllowed() || localDirty) throw new Error('A current GitHub revision is required to restore.');
+    if (looksDestructive(backup.items.length)) throw new Error('The backup removes too many records to restore safely.');
+    downloadBackup();
+    if (!confirm('Confirm that you saved the current JSON backup. Restore ' + backup.items.length + ' items over the current ' + items.length + ' items?')) return;
+    items = backup.items;
+    inventoryLoadEnvelope(backup);
+    migrateItems();
+    scheduleSave();
+    render();
+  } catch (e) {
+    showToast('Restore blocked: ' + e.message, true);
+  }
 }
 
 // ════════════════════════════════════════════════════════════════════
@@ -1529,6 +1619,7 @@ function loadLocal(){
         inventoryLoadEnvelope(parsed);
         loadedSHA = typeof parsed._syncSHA === 'string' ? parsed._syncSHA : null;
         localDirty = parsed._dirty === true;
+        lastKnownCount = Number.isSafeInteger(parsed._baselineCount) && parsed._baselineCount >= 0 ? parsed._baselineCount : items.length;
         if (Number(parsed._version) > DATA_VERSION) dataLocked = true;   // newer than this app: read-only
       }
     }
@@ -2346,6 +2437,7 @@ function closeModal() {
   editingId = null;
   pendingPriceHistory = [];
   pendingImages = [];
+  queueMicrotask(requestRefresh);
 }
 
 function saveItem() {
@@ -2576,9 +2668,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   loadLocal();
+  try {
+    for (const [key, value] of JSON.parse(sessionStorage.getItem(inventoryDraftKey) || '[]')) {
+      inventoryDrafts.set(key, value);
+    }
+  } catch (e) { showToast('Saved inventory drafts could not be read.', true); }
   if (!dataLocked && migrateItems()) saveLocal();
   localTrusted = items.length > 0;
-  lastKnownCount = items.length;
   render();
   updateSetupBanner();
   if (dataLocked) lockedNotice('data file is from a newer app version');
@@ -2606,7 +2702,8 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', requestRefresh);
   window.setInterval(requestRefresh, 60000);
   window.addEventListener('storage', e => { if(e.key === LS_DATA_KEY && e.newValue !== cacheSnapshot) { externalCacheChange = true; remoteReady = false; clearTimeout(saveTimer); setSyncStatus('error','Another tab changed the cache — export local edits before reloading'); } });
-  document.getElementById('inventory-module').addEventListener('input', e => { if(e.target.matches('[data-field],#inventory-session-note,#inventory-date')) inventoryDraft = true; });
+  document.getElementById('inventory-module').addEventListener('input', trackInventoryDraft);
+  document.getElementById('inventory-discovery').addEventListener('close', requestRefresh);
 });
 
 
@@ -2922,7 +3019,7 @@ function validateInventoryState(state) {
 function inventoryLoadEnvelope(parsed) {
   inventoryState={sessions:[]};
   if(parsed.inventory) { try { validateInventoryState(parsed.inventory); inventoryState=JSON.parse(JSON.stringify(parsed.inventory)); } catch(e) { if(parsed._version<=DATA_VERSION)throw e; } }
-  envelopeExtras=Object.fromEntries(Object.entries(parsed).filter(([k])=>!['_version','items','inventory','_syncSHA','_dirty'].includes(k)));
+  envelopeExtras=Object.fromEntries(Object.entries(parsed).filter(([k])=>!['_version','items','inventory','_syncSHA','_dirty','_baselineCount'].includes(k)));
 }
 function inventoryEnvelope() { return {...envelopeExtras,_version:DATA_VERSION,items,inventory:inventoryState}; }
 function inventoryActive() { return inventoryState.sessions.find(s=>s.status==='open'); }
@@ -2948,7 +3045,14 @@ function inventoryStart(date,notes) {
   inventoryState.sessions.unshift(s);inventoryHistoryId='';scheduleSave();return s;
 }
 function inventoryStartFromUI() {
-  try {inventoryStart(document.getElementById('inventory-date').value,document.getElementById('inventory-session-note').value.trim());render();}
+  try {
+    if (!inventoryStart(document.getElementById('inventory-date').value, document.getElementById('inventory-session-note').value.trim())) return;
+    inventoryDrafts.delete('inventory-date');
+    inventoryDrafts.delete('inventory-session-note');
+    storeInventoryDrafts();
+    render();
+    requestRefresh();
+  }
   catch(e){showToast(e.message,true);}
 }
 function inventoryCurrentLocation(id,locationId,detail) {
@@ -2992,9 +3096,15 @@ function inventoryRowAction(button,action) {
     detail=row.querySelector('[data-field="detail"]').value.trim(),
     note=row.querySelector('[data-field="note"]').value.trim();
   try {
+    if (!inventoryCanEdit()) return;
     if(action==='move')inventoryCurrentLocation(id,loc,detail);
     else inventoryRecord(id,action,loc,detail,note);
+    for (const field of action === 'move' ? ['location', 'detail'] : ['location', 'detail', 'note']) {
+      inventoryDrafts.delete(JSON.stringify([id, field]));
+    }
+    storeInventoryDrafts();
     render();
+    requestRefresh();
   }catch(e){showToast(e.message,true);}
 }
 function inventoryFinish() {
@@ -3066,7 +3176,14 @@ function renderInventory() {
     html+='</article>';
   }
   html+='</div><p id="inventory-empty"'+(visible?' hidden':'')+'>No bags match these filters.</p>';
-  root.innerHTML=html;inventoryFilterRows();
+  if (inventoryDrafts.size) html += '<button class="ubtn" type="button" onclick="discardInventoryDrafts()">Discard inventory drafts</button>';
+  root.innerHTML=html;
+  for (const field of root.querySelectorAll('[data-field],#inventory-date,#inventory-session-note')) {
+    const row = field.closest('[data-inventory-id]');
+    const key = row ? JSON.stringify([row.dataset.inventoryId, field.dataset.field]) : field.id;
+    if (inventoryDrafts.has(key)) field.value = inventoryDrafts.get(key);
+  }
+  inventoryFilterRows();
 }
 function inventoryClearFilters() {
   inventoryLocationFilter = '';

@@ -13,13 +13,18 @@ With Node.js installed, run:
 ```sh
 node tests/sync.cjs
 node tests/trades.cjs
+node tests/inventory.cjs
 ```
 
 ## Sync safety
 
 Inventory and its GitHub revision are read together. Saves use that revision; a newer remote change blocks a stale save and keeps local edits. Unsaved local changes retain their baseline across reloads. Invalid remote data and unsupported newer versions are read-only. Valid empty inventories remain empty.
 
-If a conflict appears, download a backup of local edits before resetting or reloading data. Reconcile those edits against the current remote inventory. The app does not merge conflicts automatically.
+The app checks GitHub on opening, focus, visibility changes, reconnect, and once a minute while visible. Use **Sync now** to check manually. Open item and discovery forms and inline inventory drafts defer refresh. Inline inventory drafts survive reload in the same tab. Save them or use **Discard inventory drafts** to resume refresh.
+
+If GitHub has changed since the local baseline, download a backup of local edits and reconcile them against the current inventory. The app requires manual conflict resolution. If another tab changes the shared cache, export any pending edits in this tab before reloading it.
+
+**Back up & reload** downloads the current JSON, asks you to confirm that you saved it, and replaces this browser’s inventory only after a successful GitHub read. **Restore a backup file** requires a fresh GitHub revision and a backup of the current inventory. It puts the validated replacement through the same revision and record-count safeguards as other edits. Keep independent copies of important exports. JSON backups contain image URLs, which reference the original Cloudinary assets.
 
 
 ## Physical inventory
@@ -51,4 +56,4 @@ For maintenance, read DESIGN_SYSTEM.md, APP_MANAGEMENT.md and applicable app-spe
 
 Use sentence case, the app's muted palette, responsive controls/cards, separate Filters and Sort, clear total/result scope, and compact sync/More controls where appropriate. Preserve specialized workflows and image standards. Treat the standard as a target until this app's implementation and regression/device checks establish conformance.
 
-This documentation update does not change app code, data, schemas or existing sync behavior. Never claim automatic merging, backup-file restore or completed device QA merely because the guide describes them.
+The regression tests use synthetic data and simulated GitHub responses. Physical-device verification is a separate release check.
