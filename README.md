@@ -39,6 +39,10 @@ Existing trade links remain on the outgoing record. A cancelled transaction is r
 
 An optional `cardImageFrame` on an item defines how the first photo is shown on its card. It applies only while its `source` matches the first photo URL. Use the bag body and size tier to set scale, allow room for handles and straps, and use a neutral gray card background. The image viewer and PDF keep using the original photos.
 
+## Retail value
+
+Retail Value is an optional reference amount with its own currency. It is separate from purchase cost, listing price, and sale proceeds. Summary reports recorded USD retail values for owned pieces. Foreign-currency and unspecified-currency retail amounts remain visible on item cards.
+
 ## Physical inventory
 Open the Inventory tab to start a dated count, pause/resume, or review finished sessions.
 Locations are numbered top to bottom facing the cabinets: L1–L5, C1–C3,
@@ -68,4 +72,4 @@ For maintenance, read DESIGN_SYSTEM.md, APP_MANAGEMENT.md and applicable app-spe
 
 Use Title Case, the app's muted palette, responsive controls/cards, separate Filters and Sort, clear total/result scope, and compact sync/More controls where appropriate. Preserve specialized workflows and image standards. Treat the standard as a target until this app's implementation and regression/device checks establish conformance.
 
-The regression tests use synthetic data and simulated GitHub responses. Physical-device verification is a separate release check.
+The regression tests use synthetic data and simulated GitHub responses. A separate fixture on the private recovery QA branch verified that GitHub rejects a stale backup restore and accepts a restore with the current revision. Physical-device verification is a separate release check.

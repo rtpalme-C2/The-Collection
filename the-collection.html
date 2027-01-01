@@ -1123,6 +1123,14 @@ button:disabled{opacity:.5;cursor:not-allowed}
             <label>Cost in USD (Card Statement)</label>
             <input type="number" id="f-cost-usd" placeholder="0.00" min="0" step="0.01">
           </div>
+          <div class="form-field">
+            <label for="f-retail-value">Retail Value</label>
+            <input type="number" id="f-retail-value" min="0" step="any">
+          </div>
+          <div class="form-field">
+            <label for="f-retail-currency">Retail Currency</label>
+            <select id="f-retail-currency"></select>
+          </div>
           <div class="form-field sf-purchase">
             <label>Date Acquired</label>
             <input type="date" id="f-acquired">
@@ -1483,7 +1491,7 @@ async function syncFromGitHub({ replaceLocal = false } = {}) {
       return;
     }
     if (!replaceLocal && loadedSHA && loadedSHA === file.sha) { remoteReady = true; dataLocked = false; setSyncStatus('connected', 'Synced from GitHub'); return; }
-    if (looksDestructive(parsed.items.length)) { remoteReady = false; setSyncStatus('error', 'Unexpected empty inventory — review required'); return; }
+    if (looksDestructive(parsed.items.length)) { remoteReady = false; setSyncStatus('error', 'Unexpected inventory reduction — review required'); return; }
     items = parsed.items; // A valid empty inventory stays empty on first load.
     inventoryLoadEnvelope(parsed);
     loadedSHA = file.sha;
@@ -2001,7 +2009,7 @@ const SORT_DEFS = {
   brand:     { label: 'Brand',            type: 'str', dir: 'asc',  get: function(i) { return brandKey(i.brand) || null; } },
   paid:      { label: 'Price Paid (USD)', type: 'num', dir: 'desc', get: costUSD },
   asking:    { label: 'Asking Price',     type: 'num', dir: 'desc', get: function(i) { return numOrNull(i.price); } },
-  target:    { label: 'Target Price',     type: 'num', dir: 'desc', get: function(i) { return numOrNull(i.price); } },
+  target:    { label: 'Wishlist Budget',     type: 'num', dir: 'desc', get: function(i) { return numOrNull(i.price); } },
   soldPrice: { label: 'Sold Price',       type: 'num', dir: 'desc', get: function(i) { return numOrNull(i.soldPrice); } },
   margin:    { label: 'Margin',           type: 'num', dir: 'desc', get: function(i) { const p = numOrNull(i.price), c = costUSD(i); return (p != null && c != null) ? p - c : null; } },
   profit:    { label: 'Profit',           type: 'num', dir: 'desc', get: function(i) { const p = numOrNull(i.soldPrice), c = costUSD(i); return (p != null && c != null) ? p - c : null; } }
@@ -2146,6 +2154,7 @@ function collectionSummary(records, sessions, year = localISO(new Date()).slice(
   return {
     owned: owned.length,
     cost: summaryAmount(owned, costUSD),
+    retailUSD: summaryAmount(owned, item => item.retailCurrency === 'USD' ? numOrNull(item.retailValue) : null),
     newCount: owned.filter(item => item.purchaseType === 'new').length,
     preownedCount: owned.filter(item => item.purchaseType === 'preowned').length,
     category: summaryGroups(owned, item => item.category),
@@ -2191,6 +2200,8 @@ function renderSummary() {
   }
   const metrics = [
     ['Owned Pieces', s.owned], ['Total Purchase Cost', summaryAmountLabel(s.cost)],
+    ['Recorded Retail Value (USD)', s.retailUSD.value === null ? '—' : fmt(s.retailUSD.value) + ' · ' +
+      (s.owned - s.retailUSD.unknown) + ' of ' + s.owned + ' Pieces'],
     ['Purchase Type', [['New', s.newCount], ['Pre-Owned', s.preownedCount],
       ['Not Recorded', s.owned - s.newCount - s.preownedCount]]],
     ['Wishlist Pieces', s.wishlist[0]], ['Listed Pieces', s.listed[0]], ['Pending Trades', s.pendingTrades]
@@ -2244,7 +2255,7 @@ function renderStats(list) {
     pills = [['Traded pieces', list.length]];
   } else if (currentTab === 'wishlist') {
     pills = [['Pieces', list.length],
-             ['Budget', fmt(sum(list, function(i) { return numOrNull(i.price); })), noPrice ? noPrice + ' without a target price' : '']];
+             ['Budget', fmt(sum(list, function(i) { return numOrNull(i.price); })), noPrice ? noPrice + ' without a wishlist budget' : '']];
   } else {
     const both = list.filter(function(i) { return numOrNull(i.soldPrice) != null && costUSD(i) != null; });
     const profit = both.reduce(function(t, i) { return t + (numOrNull(i.soldPrice) - costUSD(i)); }, 0);
@@ -2323,7 +2334,7 @@ function renderChips(shown, total) {
   const ptLabel = { new: 'Bought new', preowned: 'Bought pre-owned' };
   if (searchQuery.trim()) add('search', 'Search: ' + searchQuery.trim());
   if ((currentTab === 'forsale' || currentTab === 'collection') && filterStatus) add('status', stLabel[filterStatus] || filterStatus);
-  if (currentTab === 'collection' && filterReturnReason) add('returnreason', 'Return reason: ' + filterReturnReason);
+  if (currentTab === 'collection' && filterReturnReason) add('returnreason', 'Return Reason: ' + filterReturnReason);
   if ((currentTab === 'forsale' || currentTab === 'sold') && filterChannel) add('channel', filterChannel);
   if (currentTab !== 'wishlist' && filterPType) add('ptype', ptLabel[filterPType] || filterPType);
   if (currentTab !== 'wishlist' && filterCondition) add('condition', 'Condition: ' + conditionLabel(filterCondition));
@@ -2393,7 +2404,7 @@ function collSections() {
     push('YEAR SOLD', [['', 'All years']].concat(collYearPairs('soldDate')), filterYearSold, function(v) { filterYearSold = v; app(); });
   if (tab === 'collection') {
     var RR_SHORT = {'Condition not as described':'Condition','Authenticity concern':'Authenticity','Color/finish not as expected':'Color','Size/proportions':'Size','Hardware':'Hardware',"Didn't suit my needs":'Fit','Changed my mind':'Regret','Other':'Other'};
-    push('RETURN REASON', [['', 'All']].concat(RETURN_REASONS.map(function(r) { return [r, RR_SHORT[r] || r]; })), filterReturnReason, function(v) { filterReturnReason = v; app(); });
+    push('Return Reason', [['', 'All']].concat(RETURN_REASONS.map(function(r) { return [r, RR_SHORT[r] || r]; })), filterReturnReason, function(v) { filterReturnReason = v; app(); });
   }
   return secs;
 }
@@ -2523,15 +2534,15 @@ function renderGrid() {
     }).join('');
 
     const priceDisplay = isWish
-      ? (price
-          ? '<span class="price-current">' + fmt(price) + '</span><span class="price-cost">target price</span>'
-          : '<span class="price-cost">No target price</span>')
+      ? (price != null
+          ? '<span class="price-current">' + fmt(price) + '</span><span class="price-cost">Wishlist Budget</span>'
+          : '<span class="price-cost">No Budget Recorded</span>')
       : isStash
       ? (numOrNull(item.cost) != null ? '<span class="price-current">' + costLabel(item) + '</span><span class="price-cost">' + (item.status === 'traded' ? 'original cost · traded' : item.acquisitionTradeId ? 'carried cost · trade' : isReturned ? 'paid · returned' : 'paid') + '</span>'
               : '<span class="price-cost">No cost entered</span>')
-      : (item.status === 'sold' && item.soldPrice)
+      : (item.status === 'sold' && numOrNull(item.soldPrice) != null)
       ? '<span class="price-current">' + fmt(item.soldPrice) + '</span>' + (cost ? '<span class="price-cost">sold · cost ' + costLabel(item) + '</span>' : '<span class="price-cost">sold</span>')
-      : (price ? '<span class="price-current">' + fmt(price) + '</span>' : '<span class="price-cost">No asking price yet</span>') +
+      : (price != null ? '<span class="price-current">' + fmt(price) + '</span><span class="price-cost">Asking Price</span>' : '<span class="price-cost">No Asking Price Recorded</span>') +
         (cost && !IS_VIEW_MODE ? '<span class="price-cost">cost ' + costLabel(item) + '</span>' : '');
 
     const marginBadge = (isSale && margin != null && !IS_VIEW_MODE)
@@ -2570,6 +2581,7 @@ function renderGrid() {
       (item.status === 'sold' && item.soldDate ? detail('Sold', fmtDate(item.soldDate)) : '') +
       (isReturned && item.returnDate ? detail('Returned', fmtDate(item.returnDate)) : '') +
       (isReturned && item.returnReason ? detail('Return Reason', item.returnReason, true) : '') +
+      (numOrNull(item.retailValue) !== null ? detail('Retail Value', item.retailCurrency ? fmtCost(item.retailValue, item.retailCurrency) : String(item.retailValue) + ' · Currency Not Recorded') : '') +
       (item.color ? detail('Color', item.color, isSold) : '') +
       (item.material ? detail('Material', item.material, true) : '');
     const receiptTag = !isWish
@@ -2655,6 +2667,14 @@ function openModal(id) {
   document.getElementById('f-acquired').value    = item ? (item.acquired || '')  : '';
   document.getElementById('f-cost-currency').value = item ? (item.costCurrency || 'USD') : 'USD';
   document.getElementById('f-cost-usd').value    = item ? (item.costUSD ?? '')   : '';
+  document.getElementById('f-retail-value').value = item?.retailValue ?? '';
+  const retailCurrency = document.getElementById('f-retail-currency');
+  const currentRetailCurrency = item?.retailCurrency || '';
+  const currencies = new Set(['USD', 'EUR', 'GBP', 'MXN', 'JPY']);
+  if (currentRetailCurrency) currencies.add(currentRetailCurrency);
+  retailCurrency.innerHTML = '<option value="">Not Recorded</option>' +
+    [...currencies].map(code => '<option value="' + esc(code) + '">' + esc(code) + '</option>').join('');
+  retailCurrency.value = currentRetailCurrency;
   document.getElementById('f-sold-date').value   = item ? (item.soldDate || '')  : '';
   (function() {
     const sel = document.getElementById('f-return-reason'), cur = item ? (item.returnReason || '') : '';
@@ -2693,6 +2713,13 @@ function saveItem() {
   if(dataLocked){lockedNotice('data is read-only');return;}
   const name = document.getElementById('f-name').value.trim();
   if (!name) { document.getElementById('f-name').focus(); showToast('Item name is required', true); return; }
+  const retailInput = document.getElementById('f-retail-value');
+  const retailValue = numOrNull(retailInput.value);
+  if (retailInput.validity.badInput || (retailValue !== null && (!Number.isFinite(retailValue) || retailValue < 0))) {
+    showToast('Enter a valid nonnegative Retail Value.', true);
+    retailInput.focus();
+    return;
+  }
   const status   = document.getElementById('f-status').value;
   const channels = [...document.querySelectorAll('[name="channel"]:checked')].map(cb => cb.value);
   const data = {
@@ -2719,6 +2746,8 @@ function saveItem() {
     cost:         numOrNull(document.getElementById('f-cost').value),
     costCurrency: document.getElementById('f-cost-currency').value || 'USD',
     costUSD:      document.getElementById('f-cost-currency').value !== 'USD' ? numOrNull(document.getElementById('f-cost-usd').value) : null,
+    retailValue,
+    retailCurrency: document.getElementById('f-retail-currency').value,
     soldDate:     document.getElementById('f-sold-date').value || '',
     returnReason: status === 'returned' ? document.getElementById('f-return-reason').value : '',
     returnDate:   status === 'returned' ? (document.getElementById('f-return-date').value || '') : '',
@@ -3237,7 +3266,7 @@ function printItem(id) {
     priceLabel = item.acquisitionTradeId ? 'Carried Cost (Trade)' : st === 'traded' ? 'Original Cost (Traded)' : 'Purchase Price';
     fmtPrice = item.cost ? fmtCost(item.cost, item.costCurrency) : '';
   } else if (st === 'wishlist') {
-    priceLabel = 'Target Price';
+    priceLabel = 'Wishlist Budget';
     fmtPrice = item.price ? '$' + Number(item.price).toLocaleString('en-US') : '';
   } else {
     priceLabel = st === 'sold' ? 'Sold Price' : 'Asking Price';

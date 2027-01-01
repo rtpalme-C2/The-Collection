@@ -111,5 +111,33 @@ function saved(sha='s2'){return {ok:true,status:200,json:async()=>({content:{sha
     assert(!t.run('localDirty'));
     assert.throws(()=>t.run("assertNoBackupCredentials({items:[{access_token:'secret'}]})"),/credentials/);
   }
+  {
+    const t=setup();
+    t.ctx.confirm=()=>true;
+    t.run("downloadBackup=()=>{globalThis.exported=JSON.stringify(inventoryEnvelope())}");
+    const before=good([{id:'a',name:'current',retailValue:49.99,retailCurrency:'USD'}]);
+    const incoming=good([{id:'a',name:'restored',cost:19.95}]);
+    t.responses.push(remote(before,'baseline'));
+    await t.run('syncFromGitHub()');
+    for(const invalid of [good([],2),good([{id:'a'}],3),good([{id:'a',access_token:'fixture'}])]){
+      t.ctx.backup={files:[{size:invalid.length,text:async()=>invalid}],value:'fixture.json'};
+      await t.run('restoreBackup(backup)');
+      assert.equal(t.calls.length,1);
+      assert.equal(t.run('items[0].name'),'current');
+    }
+    t.ctx.backup={files:[{size:incoming.length,text:async()=>incoming}],value:'fixture.json'};
+    t.responses.push(remote(before,'baseline'));
+    await t.run('restoreBackup(backup)');
+    assert.equal(t.calls.length,2);
+    assert.equal(JSON.parse(t.ctx.exported).items[0].retailValue,49.99);
+    assert(!t.ctx.exported.includes('test-token'));
+    assert.equal(t.run('items[0].name'),'restored');
+    assert(t.run('localDirty'));
+    t.responses.push({ok:false,status:409});
+    await t.run('saveToGitHub()');
+    assert.equal(JSON.parse(t.calls[2].options.body).sha,'baseline');
+    assert(t.run('localDirty'));
+    assert(!t.run('pushAllowed()'));
+  }
   console.log('Sync regression checks passed: invalid files, future versions, empty inventory, stale writes, concurrent edits, reload recovery, network failure and unverified cache.');
 })().catch(e=>{console.error(e);throw e;});
