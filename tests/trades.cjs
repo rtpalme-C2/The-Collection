@@ -61,5 +61,14 @@ check(summary.listed[1].value === 500 && summary.wishlist[1].value === 150, 'bud
 check(summary.allSales[1].value === 350 && summary.allSales[2].unknown === 1, 'sales and unknown profit');
 check(summary.yearSales[0] === 1 && summary.yearSales[2].value === 50, 'year sales and profit');
 check(summary.completedTrades === 1 && summary.pendingTrades === 0, 'summary includes completed trades');
+items[0].purchaseType = 'new';
+items.push({id:'preowned', name:'Pre-Owned', status:'stash', purchaseType:'preowned'});
+const summaryElement = {};
+document.getElementById = () => summaryElement;
+renderSummary();
+check(summaryElement.innerHTML.includes('<dt>New</dt><dd>1</dd>'), 'new count has a label');
+check(summaryElement.innerHTML.includes('<dt>Pre-Owned</dt><dd>1</dd>'), 'pre-owned count has a label');
+check(summaryElement.innerHTML.includes('<dt>Not Recorded</dt><dd>1</dd>'), 'missing type has its own row');
+check(summaryElement.innerHTML.includes('<span>Owned Pieces</span><strong>3</strong>'), 'missing type stays in owned count');
 console.log('Trade and Summary checks passed.');
 `, ctx);

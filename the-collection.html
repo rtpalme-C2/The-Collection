@@ -744,6 +744,10 @@ body.view-mode .ubar-wrap,body.view-mode .chips,body.view-mode .results-note{dis
 .summary-metric,.summary-panel{min-width:0;background:var(--card-bg);border:1px solid var(--np-thread);border-radius:14px;padding:16px}
 .summary-metric span,.summary-note{color:var(--text-dim);font-size:.8rem}
 .summary-metric strong{display:block;margin-top:6px;font-size:clamp(1rem,2.1vw,1.7rem);font-variant-numeric:tabular-nums}
+.summary-metric dl{margin:6px 0 0;font-size:.8rem}
+.summary-metric dl div{display:flex;justify-content:space-between;gap:8px;padding:3px 0}
+.summary-metric dt{min-width:0}
+.summary-metric dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
 .summary-panel h2{font-size:1rem;margin:0 0 12px}
 .summary-panel table{table-layout:fixed;border-collapse:collapse;width:100%;font-size:.8rem}
 .sync-panel .sync-actions{flex-wrap:wrap}
@@ -2100,15 +2104,20 @@ function renderSummary() {
   };
   const metrics = [
     ['Owned Pieces', s.owned], ['Total Purchase Cost', summaryAmountLabel(s.cost)],
-    ['New / Pre-Owned', s.newCount + ' / ' + s.preownedCount + (s.owned > s.newCount + s.preownedCount ? ' · ' + (s.owned - s.newCount - s.preownedCount) + ' unknown' : '')],
+    ['Purchase Type', [['New', s.newCount], ['Pre-Owned', s.preownedCount],
+      ['Not Recorded', s.owned - s.newCount - s.preownedCount]]],
     ['Wishlist Pieces', s.wishlist[0]], ['Listed Pieces', s.listed[0]], ['Pending Trades', s.pendingTrades]
   ];
   const progress = s.lastSession ? inventoryProgress(s.lastSession) : null;
   const inventoryRows = [['Unassigned Locations', s.unassigned], ['Last Session', s.lastSession?.date || 'No sessions yet']];
   if (progress) inventoryRows.push(['Verified', progress.verified], ['Not Checked', progress.unchecked], ['Not Found', progress.missing]);
   document.getElementById('summary-module').innerHTML =
-    '<div class="summary-metrics">' + metrics.map(([label, value]) => '<div class="summary-metric"><span>' + esc(label) +
-      '</span><strong>' + esc(value) + '</strong></div>').join('') + '</div><div class="summary-grid">' +
+    '<div class="summary-metrics">' + metrics.map(([label, value]) => {
+      const content = Array.isArray(value)
+        ? '<dl>' + value.map(([type, count]) => '<div><dt>' + esc(type) + '</dt><dd>' + esc(count) + '</dd></div>').join('') + '</dl>'
+        : '<strong>' + esc(value) + '</strong>';
+      return '<div class="summary-metric"><span>' + esc(label) + '</span>' + content + '</div>';
+    }).join('') + '</div><div class="summary-grid">' +
     panel('Collection by Category', table(['Category', 'Pieces', 'Purchase Cost'], s.category.map(([label, group]) =>
       [label, group.length, summaryAmountLabel(summaryAmount(group, costUSD))]))) +
     panel('Wishlist and Listings', table(['Page', 'Pieces', 'Amount'], [
