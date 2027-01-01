@@ -93,5 +93,13 @@ check(renderCardImages([originalImage], cardFrame).includes('framed blend-backgr
 check(renderCardImages([originalImage], cardFrame).includes('--frame-width:160%'), 'scale is applied through a card CSS property');
 check(!renderCardImages(['https://images.example.test/replacement.jpg'], cardFrame).includes(' framed'), 'replacement image does not inherit old framing');
 check(!renderCardImages([originalImage], {...cardFrame,x:'0; color:red'}).includes(' framed'), 'invalid values do not enter inline CSS');
+const retail = collectionSummary([
+  {status:'stash',cost:25,retailValue:48.75,retailCurrency:'USD'},
+  {status:'hold',cost:40,retailValue:100,retailCurrency:'EUR'},
+  {status:'stash',cost:50,retailValue:60},
+  {status:'wishlist',retailValue:200,retailCurrency:'USD'}
+], []);
+check(retail.retailUSD.value === 48.75 && retail.retailUSD.unknown === 2, 'retail summary keeps exact USD retail separate from other currencies and unknowns');
+check(retail.cost.value === 115, 'retail does not affect purchase cost');
 console.log('Trade and Summary checks passed.');
 `, ctx);
