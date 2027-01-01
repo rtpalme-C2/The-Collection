@@ -8,7 +8,7 @@ Updated January 1, 2027. Beau owns the app family; Ari and Dario support mainten
 - App entry: the-collection.html. Data: private life-stuff-data/the-collection-inventory.json. Current code schema: 2; verify before each task.
 
 ## Shared maintenance rules
-Use sentence case, the app's own muted palette, responsive controls/cards, separate Filters and Sort, explicit total scope and compact sync controls where applicable. Preserve this app's specialized workflow. Shared standard adoption is pending implementation and regression/device checks; this documentation does not certify conformance.
+Use Title Case, the app's own muted palette, responsive controls/cards, separate Filters and Sort, explicit total scope and compact sync controls where applicable. Preserve this app's specialized workflow. Shared standard adoption is pending implementation and regression/device checks; this documentation does not certify conformance.
 
 Fetch fresh files, use matching SHAs, preserve IDs, exact amounts, unknown metadata, history and image references. Never replace live data from starter examples or memory. Back up before migrations; preserve pending edits before recovery. Keep real user data and credentials out of public source, fixtures and previews. Do not assume automatic merging or backup-file restore until implemented and tested. Separate mocked tests, rendered checks and physical-device verification in reports.
 
