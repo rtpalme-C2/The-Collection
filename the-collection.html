@@ -782,7 +782,8 @@ button:disabled{opacity:.5;cursor:not-allowed}
     </div>
     <div class="sync-actions">
       <button class="btn-sync" onclick="downloadBackup()">Download backup</button>
-      <button class="btn-sync" onclick="resetLocalData()">Reset local data</button>
+      <button class="btn-sync" onclick="requestRefresh()">Sync now</button>
+    <button class="btn-sync" onclick="resetLocalData()">Back up &amp; reload</button>
       <button class="btn-sync" id="btn-disconnect" style="display:none" onclick="disconnectGitHub()">Disconnect</button>
       <button class="btn-sync primary" id="btn-connect" onclick="openPATModal()">Connect GitHub</button>
     </div>
@@ -1183,13 +1184,26 @@ const DATA_VERSION = 2;
 let lastKnownCount = 0;  // item count last read from, or saved to, GitHub (used by the save guard)
 let saveTimer   = null;
 let pendingSave = false;
+let pendingRead = false;
+let cacheSnapshot = null;
+let externalCacheChange = false;
+let inventoryDraft = false;
+function refreshBlocked() {
+  const modal = document.getElementById('modal-overlay');
+  const discovery = document.getElementById('inventory-discovery');
+  return !!(modal && modal.classList.contains('open') || discovery && discovery.open || inventoryDraft);
+}
+function requestRefresh() {
+  if (configOk() && !document.hidden && !refreshBlocked() && !pendingRead && !pendingSave && !externalCacheChange) return syncFromGitHub();
+}
+
 let loadedSHA = null; // Revision belonging to the inventory actually loaded, never a refreshed write token.
 let localDirty = false;
 let editRevision = 0;
 let remoteReady  = false;  // true once the remote file has been read (or confirmed missing/empty)
 let localTrusted = false;  // true when this device started with real cached data (not seed/empty)
 let dataLocked   = false;  // true when the data file is newer than this app: read-only, never overwritten
-function pushAllowed() { return !dataLocked && remoteReady; }
+function pushAllowed() { return !dataLocked && remoteReady && !externalCacheChange; }
 function lockedNotice(msg) {
   setSyncStatus('error', 'Read-only — ' + msg);
   showToast('Read-only: ' + msg + '. Reload with the latest app version.', true);
@@ -1264,7 +1278,7 @@ function setSyncStatus(state, label) {
   if (chipLabel) {
     chipLabel.textContent = state === 'connected' ? 'Synced'
       : state === 'saving' ? (/^(Loading|Pushing|Creating)/.test(label) ? 'Syncing…' : 'Saving…')
-      : state === 'error' ? 'Offline' : 'Not connected';
+      : state === 'error' ? 'Needs attention' : 'Not connected';
   }
   const chip = document.getElementById('sync-chip');
   if (chip) chip.title = label;
@@ -1327,7 +1341,8 @@ function syncConflict() {
 }
 
 async function syncFromGitHub() {
-  if (pendingSave) return;
+  if (pendingSave || pendingRead || externalCacheChange || refreshBlocked()) return;
+  pendingRead = true;
   clearTimeout(saveTimer); saveTimer = null;
   const revisionAtRead = editRevision;
   setSyncStatus('saving', 'Loading from GitHub…');
@@ -1340,11 +1355,8 @@ async function syncFromGitHub() {
         showToast('Your GitHub token cannot see the data repo. Nothing was changed. Reconnect with a token that has access.', true);
         return;
       }
-      // A previously loaded file disappearing is not permission to recreate it.
-      if (loadedSHA) { syncConflict(); return; }
-      remoteReady = true;
-      dataLocked = false;
-      await saveToGitHub();
+      remoteReady = false;
+      setSyncStatus('error', 'Inventory file missing — no data written');
       return;
     }
     if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -1356,6 +1368,7 @@ async function syncFromGitHub() {
       lockedNotice(e.message);
       return;
     }
+    if (externalCacheChange || refreshBlocked()) return;
     if (parsed._version > DATA_VERSION) {
       remoteReady = false; dataLocked = true;
       // Preserve unsaved local work, even if the future file has zero records.
@@ -1371,7 +1384,9 @@ async function syncFromGitHub() {
       await saveToGitHub();
       return;
     }
-    items = parsed.items; // A valid empty inventory stays empty.
+    if (loadedSHA && loadedSHA === file.sha) { remoteReady = true; dataLocked = false; setSyncStatus('connected', 'Synced from GitHub'); return; }
+    if (lastKnownCount > 0 && parsed.items.length === 0) { remoteReady = false; setSyncStatus('error', 'Unexpected empty inventory — review required'); return; }
+    items = parsed.items; // A valid empty inventory stays empty on first load.
     inventoryLoadEnvelope(parsed);
     loadedSHA = file.sha;
     setSHA(loadedSHA);
@@ -1386,7 +1401,7 @@ async function syncFromGitHub() {
     remoteReady = false;
     setSyncStatus('error', 'GitHub sync failed — working offline');
     showToast('Could not load GitHub: ' + e.message + '. Local edits kept.');
-  }
+  } finally { pendingRead = false; }
 }
 
 // Save guard: a push that would cut the list sharply is almost certainly a bad load, not a real edit.
@@ -1396,9 +1411,10 @@ function saveLooksDestructive() {
 }
 
 async function saveToGitHub() {
-  if (!configOk() || pendingSave) return;
+  if (!configOk() || pendingSave || externalCacheChange) return;
   clearTimeout(saveTimer); saveTimer = null;
   if (!pushAllowed()) { setSyncStatus('error', 'Not synced yet — changes kept locally'); return; }
+  if (localStorage.getItem(LS_DATA_KEY) !== cacheSnapshot) { externalCacheChange = true; remoteReady = false; setSyncStatus('error','Another tab changed the cache — export local edits'); return; }
   if (saveLooksDestructive()) {
     setSyncStatus('error', 'Save blocked — item count dropped from ' + lastKnownCount + ' to ' + items.length);
     showToast('Save blocked: download a backup of your local edits and reconcile with GitHub before resetting local data.', true);
@@ -1447,10 +1463,10 @@ async function saveToGitHub() {
 }
 
 function persist() {
-  if (dataLocked) return;
-  try { localStorage.setItem(LS_DATA_KEY, JSON.stringify({
+  if (dataLocked || externalCacheChange) return;
+  try { if (localStorage.getItem(LS_DATA_KEY) !== cacheSnapshot) { externalCacheChange = true; remoteReady = false; setSyncStatus('error','Another tab changed the cache — export local edits'); return; } localStorage.setItem(LS_DATA_KEY, JSON.stringify({
     ...inventoryEnvelope(), _syncSHA: loadedSHA, _dirty: localDirty
-  })); } catch(e) {}
+  })); cacheSnapshot = localStorage.getItem(LS_DATA_KEY); } catch(e) { setSyncStatus('error','Local storage failed — export your changes'); }
 }
 
 function scheduleSave() {
@@ -1486,6 +1502,8 @@ function downloadBackup() {
 }
 
 function resetLocalData() {
+  if (pendingSave || pendingRead || refreshBlocked() || externalCacheChange || localDirty) { downloadBackup(); showToast('Pending work: backup exported. Reconcile changes before reloading.',true); return; }
+  downloadBackup();
   if (!confirm('Clear locally cached data and reload?\n\nYour GitHub token will be kept — only data and the cached SHA are cleared. If GitHub sync is configured, data will reload from GitHub. Otherwise the app will start empty.')) return;
   localStorage.removeItem(LS_DATA_KEY);
   localStorage.removeItem(LS_SHA);
@@ -1502,6 +1520,7 @@ let pendingPriceHistory = [];
 function loadLocal(){
   try{
     const raw = localStorage.getItem(LS_DATA_KEY);
+    cacheSnapshot = raw;
     if(raw){
       const parsed = JSON.parse(raw);
       if (parsed && Array.isArray(parsed.items)) {
@@ -2582,6 +2601,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
   if (configOk()) syncFromGitHub();
+  window.addEventListener('focus', requestRefresh);
+  window.addEventListener('online', requestRefresh);
+  document.addEventListener('visibilitychange', requestRefresh);
+  window.setInterval(requestRefresh, 60000);
+  window.addEventListener('storage', e => { if(e.key === LS_DATA_KEY && e.newValue !== cacheSnapshot) { externalCacheChange = true; remoteReady = false; clearTimeout(saveTimer); setSyncStatus('error','Another tab changed the cache — export local edits before reloading'); } });
+  document.getElementById('inventory-module').addEventListener('input', e => { if(e.target.matches('[data-field],#inventory-session-note,#inventory-date')) inventoryDraft = true; });
 });
 
 
